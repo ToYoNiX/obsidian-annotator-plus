@@ -17,6 +17,10 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
                 name: 'Annotate selection',
                 checkCallback: (checking) => this.annotate(checking)
             }, {
+                id: 'annotate-region',
+                name: 'Annotate region',
+                checkCallback: (checking) => this.annotateRegion(checking)
+            }, {
                 id: 'open-linked-notes',
                 name: 'Open the notes linked to this PDF',
                 checkCallback: (checking) => this.openLinkedNotes(checking)
@@ -121,6 +125,13 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
             this.lib.annotate.annotateAnnotation(child, page, id);
             setIcon(copyButtonEl, 'lucide-check');
         }
+        return true;
+    }
+
+    annotateRegion(checking: boolean) {
+        const child = this.lib.getPDFViewerChild(true);
+        if (!child?.file) return false;
+        if (!checking) this.lib.annotate.annotateRegion(child);
         return true;
     }
 

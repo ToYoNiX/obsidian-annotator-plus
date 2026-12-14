@@ -10,6 +10,7 @@ import { WorkspaceLib } from './workspace-lib';
 import { encodeLinktext, toSingleLine, walkDescendantComponents } from 'utils';
 import { PDFPlusCommands } from './commands';
 import { PDFLinkUpdater } from './link-updater';
+import { PDFRegionEmbed } from 'region-embed';
 import { AnnotationElement, CanvasView, DestArray, EventBus, ObsidianViewer, PDFPageView, PDFView, PDFViewExtraState, PDFViewerChild, PDFJsDestArray, PDFViewer, PDFEmbed, PDFViewState, PDFFindBar, PDFSearchSettings, PDFJsEventMap, BacklinkView, ExcalidrawView } from 'typings';
 
 
@@ -550,7 +551,8 @@ export class PDFPlusLib {
             && embed.file.extension === 'pdf'
             && embed.containerEl.instanceOf(HTMLElement)
             && embed.containerEl?.matches('.pdf-embed') // additional class: "internal-embed" for embeds in markdown views, "canvas-node-content" for embeds in canvas views
-            && embed instanceof Component;
+            && embed instanceof Component
+            && !(embed instanceof PDFRegionEmbed);
     }
 
     isCanvasView(view: View): view is CanvasView {

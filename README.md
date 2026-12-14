@@ -20,11 +20,24 @@ Annotator Plus is PDF++ with that one idea added and everything else cut down to
 
 The menu has only three items:
 
-- **Annotate** adds the selection in the color picked in the toolbar.
+- **Annotate** adds the selection in the color picked in the toolbar. With nothing selected, it becomes **Annotate region** (see below).
 - **Target notes** opens a submenu that lists the notes the annotation will go to. The names stay in the submenu, so the menu keeps the same width.
 - **Copy text** copies the plain text.
 
 If no note links the PDF, **Annotate** copies the block to the clipboard instead. A note never gets the same passage twice. A note that is open in the editor is edited through the editor, so your unsaved text and undo history are kept. Long-pressing with a finger opens the same menu with larger items.
+
+### Scanned pages and figures
+
+Some pages have no text to select: scanned books, figures, formulas. For those, right-click (or long-press) where nothing is selected and pick **Annotate region**, or run the **Annotate region** command. Then drag a box over the part you want, like a screenshot tool, with a mouse or a finger. Esc, or a tap without dragging, cancels.
+
+The block gets a link to the region and an embed of it:
+
+```markdown
+> [!PDF|red] [[Book.pdf#page=12&rect=56,385,392,568&color=red|Book, p.12]]
+> ![[Book.pdf#page=12&rect=56,385,392,568]]
+```
+
+The embed shows that part of the page as an image. No image file is created: it's drawn from the PDF each time, so it stays sharp and your attachments folder stays clean. In the PDF, the region gets a dashed box in its color.
 
 ## Settings
 
@@ -35,7 +48,7 @@ There are four:
 - **Heading:** the section the annotations go under. The default is `## Annotations`. It's created at the end of the note if it's missing.
 - **Default color:** the color selected in the toolbar when you open a PDF.
 
-The parts of PDF++ that make annotating work are kept, with their default behavior: the highlights of your annotations in the PDF (right-click one to change its color), hover previews, opening a link at the passage it points to, and the viewer commands (outline, thumbnails, zoom, fit, go to page). Everything else is removed, including vim mode, page and outline editing, writing into the PDF file, citations, dummy files, Dataview support, cropped-image embeds and auto-copy/paste. If you need those, use PDF++.
+The parts of PDF++ that make annotating work are kept, with their default behavior: the highlights of your annotations in the PDF (right-click one to change its color), hover previews, opening a link at the passage it points to, and the viewer commands (outline, thumbnails, zoom, fit, go to page). Everything else is removed, including vim mode, page and outline editing, writing into the PDF file, citations, dummy files, Dataview support, and auto-copy/paste. If you need those, use PDF++.
 
 ## Not a replacement
 

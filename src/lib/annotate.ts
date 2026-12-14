@@ -1,7 +1,8 @@
 import { MarkdownView, Notice, TFile, getAllTags, getLinkpath, parseLinktext } from 'obsidian';
 
 import { PDFPlusLibSubmodule } from './submodule';
-import { PDFViewerChild } from 'typings';
+import { PDFViewerChild, Rect } from 'typings';
+import { RegionSelector } from 'region-select';
 import { diffInsertion, insertUnderHeading } from 'utils/insert-under-heading';
 import { subpathToParams } from 'utils';
 
@@ -16,6 +17,8 @@ interface AnnotationSource {
     text: string;
     /** The value of the `{{color}}` template variable. */
     colorName: string;
+    /** For "Annotate region": the rectangle (in PDF coordinates) shown as an image in place of `{{text}}`. */
+    region?: Rect;
 }
 
 type InsertResult = 'added' | 'duplicate';
@@ -107,6 +110,8 @@ export class AnnotateLib extends PDFPlusLibSubmodule {
         if (selection) return `page=${source.page}&selection=${selection}`;
         const annotation = params.get('annotation');
         if (annotation) return `page=${source.page}&annotation=${annotation}`;
+        const rect = params.get('rect');
+        if (rect) return `page=${source.page}&rect=${rect}`;
         return null;
     }
 
@@ -170,7 +175,13 @@ export class AnnotateLib extends PDFPlusLibSubmodule {
     }
 
     private getBlock(source: AnnotationSource, sourcePath?: string) {
-        const { child, file, page, subpath, text, colorName } = source;
+        const { child, file, page, subpath, colorName, region } = source;
+        let text = source.text;
+        if (region) {
+            // An embed of the region, which is shown as an image of it
+            const embed = this.app.fileManager.generateMarkdownLink(file, sourcePath ?? '', `#page=${page}&rect=${region.join(',')}`);
+            text = embed.startsWith('!') ? embed : '!' + embed;
+        }
         return this.lib.copyLink.getTextToCopy(child, this.settings.annotationTemplate, file, page, subpath, text, colorName, sourcePath);
     }
 
@@ -253,5 +264,18 @@ export class AnnotateLib extends PDFPlusLibSubmodule {
             }
             await this.annotate({ child, file, page, subpath, text: text ?? '', colorName });
         })();
+    }
+
+    /** Let the user drag a rectangle over a page, then annotate that region with the color chosen in the color palette. */
+    annotateRegion(child: PDFViewerChild) {
+        const file = child.file;
+        if (!file) return;
+
+        RegionSelector.start(this.plugin, child, (page, rect) => {
+            const colorName = this.lib.getColorPaletteFromChild(child)?.getColorName()?.toLowerCase() ?? '';
+            let subpath = `#page=${page}&rect=${rect.join(',')}`;
+            if (colorName) subpath += `&color=${colorName}`;
+            this.annotate({ child, file, page, subpath, text: '', colorName, region: rect });
+        });
     }
 }

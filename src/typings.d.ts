@@ -767,7 +767,22 @@ interface ViewRegistry extends Events {
 }
 
 
+interface Embed extends Component {
+    loadFile(): Promise<void>;
+}
+
 type EmbedCreator = (ctx: EmbedContext, file: TFile, subpath: string) => Embed;
+
+interface EmbedContext {
+    app: App;
+    linktext: string;
+    sourcePath: string;
+    containerEl: HTMLElement;
+    depth: number;
+    displayMode?: boolean;
+    showInline?: boolean;
+    state?: any;
+}
 
 
 interface EmbedRegistry extends Events {

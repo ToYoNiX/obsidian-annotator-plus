@@ -92,6 +92,7 @@ export class PDFPlusMenu extends Menu {
 /**
  * Annotator Plus: the context menu of a PDF viewer, cut down to
  * "Annotate", "Target notes" (a submenu listing where the annotation goes) and "Copy text".
+ * With nothing selected, "Annotate region" takes the place of "Annotate" (for scanned pages and figures).
  * Its width does not depend on the note names because they live in the submenu.
  */
 export class PDFPlusContextMenu extends PDFPlusMenu {
@@ -118,15 +119,15 @@ export class PDFPlusContextMenu extends PDFPlusMenu {
         return this.child.containerEl.win;
     }
 
-    /** "Annotate" and the "Target notes" submenu. */
-    private addAnnotateItems(onClick: () => any) {
+    /** "Annotate" (or "Annotate region") and the "Target notes" submenu. */
+    private addAnnotateItems(onClick: () => any, region = false) {
         const file = this.child.file;
         if (!file) return;
 
         this.addItem((item) => {
             item.setSection('annotate')
-                .setTitle('Annotate')
-                .setIcon('lucide-notebook-pen')
+                .setTitle(region ? 'Annotate region' : 'Annotate')
+                .setIcon(region ? 'lucide-crop' : 'lucide-notebook-pen')
                 .onClick(onClick);
         });
 
@@ -197,6 +198,10 @@ export class PDFPlusContextMenu extends PDFPlusMenu {
                         });
                 });
             }
+        }
+
+        if (!selectedText && !(annot && annot.data.subtype !== 'Link')) {
+            this.addAnnotateItems(() => lib.annotate.annotateRegion(child), true);
         }
 
         app.workspace.trigger('pdf-menu', this, {

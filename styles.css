@@ -190,3 +190,34 @@
     padding-bottom: var(--size-4-2);
     font-size: var(--font-ui-medium);
 }
+
+/* Annotate region: crosshair cursor, no text selection or scrolling by touch while dragging a box */
+.annotator-plus-region-mode .pdfViewer .page {
+    cursor: crosshair;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.annotator-plus-region-mode .pdfViewer .page * {
+    cursor: crosshair !important;
+}
+
+.annotator-plus-region-box {
+    position: absolute;
+    z-index: 100;
+    pointer-events: none;
+    border: 2px dashed var(--interactive-accent);
+    background-color: rgba(var(--interactive-accent-rgb), 0.15);
+}
+
+/* An embedded region of a page, e.g. ![[book.pdf#page=3&rect=...]] */
+.internal-embed.annotator-plus-region-embed img {
+    display: block;
+    max-width: 100%;
+    cursor: default;
+}
+
+.annotator-plus-region-embed-error {
+    color: var(--text-error);
+}

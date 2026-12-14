@@ -6,7 +6,8 @@ import { ColorPalette } from 'color-palette';
 import { DomManager } from 'dom-manager';
 import { COLORS, DEFAULT_SETTINGS, PDFPlusSettings, PDFPlusSettingTab, isPDFPlusSettingsKey } from 'settings';
 import { subpathToParams, isTargetHTMLElement } from 'utils';
-import { PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent } from 'typings';
+import { PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent, Rect } from 'typings';
+import { PDFRegionEmbed } from 'region-embed';
 import { InstallerVersionModal } from 'modals';
 import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
 
@@ -180,6 +181,21 @@ export default class PDFPlus extends Plugin {
 		this.app.embedRegistry.registerExtension('pdf', (ctx, file, subpath) => {
 			const params = subpathToParams(subpath);
 
+			// A region of a page (made by "Annotate region") is shown as an image of that region
+			const region = this.getRegionFromParams(params);
+			if (region) {
+				const regionEmbed = new PDFRegionEmbed(ctx, file, region.page, region.rect);
+				this.registerDomEvent(regionEmbed.containerEl, 'click', (evt) => {
+					// Don't let the editor select the link when the image is clicked
+					if (isTargetHTMLElement(evt, evt.target) && evt.target.closest('.cm-editor')) evt.preventDefault();
+				});
+				this.registerDomEvent(regionEmbed.containerEl, 'dblclick', (evt) => {
+					this.app.workspace.openLinkText(file.path + subpath, '', Keymap.isModEvent(evt));
+					evt.preventDefault();
+				});
+				return regionEmbed;
+			}
+
 			const embed = originalPDFEmbedCreator(ctx, file, subpath) as PDFEmbed;
 			// @ts-ignore
 			if (!this.classes.PDFEmbed) this.classes.PDFEmbed = embed.constructor;
@@ -204,6 +220,14 @@ export default class PDFPlus extends Plugin {
 			}
 			return embed;
 		});
+	}
+
+	/** The page and rectangle of `#page=3&rect=l,b,r,t`, or null if the subpath is not a valid region. */
+	getRegionFromParams(params: URLSearchParams): { page: number, rect: Rect } | null {
+		const page = Number(params.get('page'));
+		const rect = (params.get('rect') ?? '').split(',').map(Number);
+		if (!Number.isInteger(page) || page < 1 || rect.length !== 4 || rect.some((n) => !Number.isFinite(n))) return null;
+		return { page, rect: rect as Rect };
 	}
 
 	private registerEvents() {
