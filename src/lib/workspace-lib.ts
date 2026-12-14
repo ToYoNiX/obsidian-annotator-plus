@@ -1,4 +1,4 @@
-import { HoverParent, MarkdownView, OpenViewState, PaneType, Platform, Pos, TFile, View, WorkspaceItem, WorkspaceLeaf, WorkspaceSidedock, WorkspaceSplit, WorkspaceTabs, parseLinktext, requireApiVersion } from 'obsidian';
+import { MarkdownView, OpenViewState, PaneType, Platform, Pos, TFile, View, WorkspaceItem, WorkspaceLeaf, WorkspaceSidedock, WorkspaceSplit, WorkspaceTabs, parseLinktext, requireApiVersion } from 'obsidian';
 
 import { PDFPlusLibSubmodule } from './submodule';
 import { BacklinkView, CanvasView, ExcalidrawView, PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent } from 'typings';
@@ -25,17 +25,10 @@ export function isSidebarType(arg: string): arg is SidebarType {
     return ['right-sidebar', 'left-sidebar'].contains(arg);
 }
 
-export function isExtendedPaneType(arg: string): arg is ExtendedPaneType {
-    return ['', 'tab', 'window'].contains(arg) || isFineGrainedSplitDirection(arg) || isSidebarType(arg);
-}
-
-
 export class WorkspaceLib extends PDFPlusLibSubmodule {
-    hoverEditor: HoverEditorLib;
 
     constructor(...args: ConstructorParameters<typeof PDFPlusLibSubmodule>) {
         super(...args);
-        this.hoverEditor = new HoverEditorLib(...args);
     }
 
     iteratePDFViews(callback: (view: PDFView) => any): void {
@@ -47,13 +40,6 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
 
     iterateBacklinkViews(cb: (view: BacklinkView) => any): void {
         this.app.workspace.getLeavesOfType('backlink').forEach((leaf) => cb(leaf.view as BacklinkView));
-    }
-
-    iterateCanvasViews(callback: (view: CanvasView) => any): void {
-        this.app.workspace.iterateAllLeaves((leaf) => {
-            const view = leaf.view;
-            if (this.lib.isCanvasView(view)) callback(view);
-        });
     }
 
     iteratePDFEmbeds(callback: (embed: PDFEmbed) => any): void {
@@ -130,14 +116,6 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
      */
     getExistingLeafForPDFFile(file: TFile): WorkspaceLeaf | null {
         return this.getExistingLeafForFile(file);
-    }
-
-    getActiveGroupLeaves() {
-        // I belive using `activeLeaf` is inevitable here.
-        const activeGroup = this.app.workspace.activeLeaf?.group;
-        if (!activeGroup) return null;
-
-        return this.app.workspace.getGroupLeaves(activeGroup);
     }
 
     async openMarkdownLinkFromPDF(linktext: string, sourcePath: string, paneType: PaneType | boolean, position?: { pos: Pos } | { line: number }) {
@@ -475,26 +453,6 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
         return this.getExistingLeafForFile(file);
     }
 
-    isMarkdownFileOpened(file: TFile): boolean {
-        return !!this.getExistingLeafForMarkdownFile(file);
-    }
-
-    registerHideSidebar(leaf: WorkspaceLeaf) {
-        const root = leaf.getRoot();
-        // "if (root instanceof WorkspaceSidedock || root instanceof WorkspaceMobileDrawer)"
-        // causes the following error: TypeError: Right-hand side of 'instanceof' is not an object.
-        // The following is a workaround for this problem.
-        if (root === this.app.workspace.leftSplit || root === this.app.workspace.rightSplit) {
-            const sidebar = root as (typeof this.app.workspace.leftSplit | typeof this.app.workspace.rightSplit);
-            const eventRef = this.app.workspace.on('active-leaf-change', (anotherLeaf) => {
-                if (anotherLeaf && anotherLeaf.getRoot() !== sidebar) {
-                    sidebar.collapse();
-                    this.app.workspace.offref(eventRef);
-                }
-            });
-        }
-    }
-
     /**
      * Returns the path of the file opened in the given view.
      * This method ensures that it works even if the view is a `DeferredView`.
@@ -514,79 +472,6 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
     async ensureViewLoaded(leaf: WorkspaceLeaf): Promise<void> {
         if (requireApiVersion('1.7.2')) {
             await leaf.loadIfDeferred();
-        }
-    }
-}
-
-
-/**
- * We could have use Hover Editor's internal APIs such as `spawnPopover` and `activePopovers`,
- * but it's better to use the public APIs if possible.
- */
-class HoverEditorLib extends PDFPlusLibSubmodule {
-
-    get hoverEditorPlugin() {
-        return this.app.plugins.plugins['obsidian-hover-editor'] ?? null;
-    }
-
-    get waitTime() {
-        // @ts-ignore
-        return this.hoverEditorPlugin?.settings.triggerDelay;
-    }
-
-    isHoverEditorLeaf(leaf: WorkspaceLeaf): boolean {
-        return leaf.containerEl.closest('.popover.hover-popover.hover-editor') !== null;
-    }
-
-    async createNewHoverEditorLeaf(hoverParent: HoverParent, targetEl: HTMLElement | null, linktext: string, sourcePath: string, state?: any): Promise<WorkspaceLeaf | null> {
-        if (!this.hoverEditorPlugin) return null;
-
-        return new Promise<WorkspaceLeaf | null>((resolve) => {
-            const eventRef = this.app.workspace.on('active-leaf-change', (leaf) => {
-                if (leaf && this.isHoverEditorLeaf(leaf)) {
-                    this.app.workspace.offref(eventRef);
-                    resolve(leaf);
-                }
-            });
-
-            this.app.workspace.trigger('link-hover', hoverParent, targetEl, linktext, sourcePath, state);
-
-            window.setTimeout(() => {
-                this.app.workspace.offref(eventRef);
-                resolve(null);
-            }, (this.waitTime ?? 300) + 300);
-        });
-    }
-
-    iterateHoverEditorLeaves(callback: (leaf: WorkspaceLeaf) => any): void {
-        this.app.workspace.iterateAllLeaves((leaf) => {
-            if (this.isHoverEditorLeaf(leaf)) callback(leaf);
-        });
-    }
-
-    getHoverEditorForLeaf(leaf: WorkspaceLeaf) {
-        return this.hoverEditorPlugin?.activePopovers
-            .find((popover) => popover.hoverEl.contains(leaf.containerEl)) ?? null;
-    }
-
-    postProcessHoverEditorLeaf(leaf: WorkspaceLeaf): void {
-        if (this.isHoverEditorLeaf(leaf)) {
-            const popover = this.getHoverEditorForLeaf(leaf);
-
-            if (popover) {
-                // ensure the hover editor is not minimized
-                if (popover.hoverEl.hasClass('is-minimized')) popover.toggleMinimized();
-
-                // make the hover editor "ephemeral"
-                if (this.settings.closeHoverEditorWhenLostFocus) {
-                    const eventRef = this.app.workspace.on('active-leaf-change', (anotherLeaf) => {
-                        if (anotherLeaf !== leaf) {
-                            popover.hide();
-                            this.app.workspace.offref(eventRef);
-                        }
-                    });
-                }
-            }
         }
     }
 }

@@ -1,7 +1,5 @@
-import { App, Component, EditableFileView, FileView, MarkdownView, Notice, TFile, TextFileView, View, normalizePath, parseLinktext, requestUrl } from 'obsidian';
-import { CanvasFileData } from 'obsidian/canvas';
+import { App, Component, EditableFileView, FileView, MarkdownView, TFile, TextFileView, View, requestUrl } from 'obsidian';
 import { PDFDocumentProxy } from 'pdfjs-dist';
-import { EncryptedPDFError, PDFArray, PDFDocument, PDFName, PDFNumber, PDFRef } from '@cantoo/pdf-lib';
 
 import PDFPlus from 'main';
 import { ColorPalette } from 'color-palette';
@@ -9,13 +7,12 @@ import { copyLinkLib } from './copy-link';
 import { AnnotateLib } from './annotate';
 import { HighlightLib } from './highlights';
 import { WorkspaceLib } from './workspace-lib';
-import { encodeLinktext, isVersionNewerThan, parsePDFSubpath, removeExtension, toSingleLine, isTargetNode } from 'utils';
+import { encodeLinktext, isVersionNewerThan, toSingleLine } from 'utils';
 import { PDFPlusCommands } from './commands';
 import { PDFLinkUpdater } from './link-updater';
 import { NameTree } from './name-or-number-trees';
 import { PDFNamedDestinations } from './destinations';
-import { AnnotationElement, CanvasFileNode, CanvasNode, CanvasView, DestArray, EventBus, ObsidianViewer, PDFPageView, PDFView, PDFViewExtraState, PDFViewerChild, PDFJsDestArray, PDFViewer, PDFEmbed, PDFViewState, TextContentItem, PDFFindBar, PDFSearchSettings, PDFJsEventMap, BacklinkView, ExcalidrawView } from 'typings';
-import { PDFBacklinkIndex } from './pdf-backlink-index';
+import { AnnotationElement, CanvasView, DestArray, EventBus, ObsidianViewer, PDFPageView, PDFView, PDFViewExtraState, PDFViewerChild, PDFJsDestArray, PDFViewer, PDFEmbed, PDFViewState, PDFFindBar, PDFSearchSettings, PDFJsEventMap, BacklinkView, ExcalidrawView } from 'typings';
 import * as utils from 'utils';
 
 
@@ -142,19 +139,6 @@ export class PDFPlusLib {
         return range ? this.getPageElAssociatedWithNode(range.startContainer) : null;
     }
 
-    getPageElFromEvent(event: MouseEvent) {
-        return isTargetNode(event, event.target)
-            ? this.getPageElAssociatedWithNode(event.target)
-            : null;
-    }
-
-    getPageNumberFromEvent(event: MouseEvent): number | null {
-        const pageEl = this.getPageElFromEvent(event);
-        const pageNumber = pageEl?.dataset.pageNumber;
-        if (pageNumber === undefined) return null;
-        return +pageNumber;
-    }
-
     getToolbarAssociatedWithNode(node: Node) {
         const el = node.instanceOf(HTMLElement) ? node : node.parentElement;
         if (!el) return null;
@@ -165,25 +149,6 @@ export class PDFPlusLib {
         }
 
         return null;
-    }
-
-    getToolbarAssociatedWithSelection() {
-        const selection = activeWindow.getSelection();
-
-        if (selection && selection.rangeCount > 0) {
-            const range = selection.getRangeAt(0);
-            return this.getToolbarAssociatedWithNode(range.startContainer);
-        }
-
-        return null;
-    }
-
-    getColorPalette() {
-        const child = this.getPDFViewerChild(true) ?? this.plugin.lastAnnotationPopupChild;
-        if (child) {
-            return this.getColorPaletteFromChild(child);
-        }
-        return this.getColorPaletteAssociatedWithSelection();
     }
 
     getColorPaletteAssociatedWithNode(node: Node) {
@@ -212,13 +177,6 @@ export class PDFPlusLib {
         return null;
     }
 
-    getColorPaletteContainedIn(el: HTMLElement) {
-        for (const [paletteEl, palette] of ColorPalette.elInstanceMap) {
-            if (el.contains(paletteEl)) return palette;
-        }
-        return null;
-    }
-
     getPDFViewerChildAssociatedWithNode(node: Node) {
         let child: PDFViewerChild | undefined;
 
@@ -239,11 +197,6 @@ export class PDFPlusLib {
         }
 
         return child ?? null;
-    }
-
-    getPDFViewerChildFromSelection(selection: Selection) {
-        const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-        return range ? this.getPDFViewerChildAssociatedWithNode(range.startContainer) : null;
     }
 
     /** 
@@ -294,47 +247,6 @@ export class PDFPlusLib {
         ];
     }
 
-    normalizePdfLibDestArray(dest: PDFArray, doc: PDFDocument): DestArray | null {
-        const pageRef = dest.get(0);
-        if (!(pageRef instanceof PDFRef)) return null;
-
-        const page = doc.getPages().findIndex((page) => page.ref === pageRef);
-        if (page === -1) return null;
-
-        const destType = dest.get(1);
-        if (!(destType instanceof PDFName)) return null;
-
-        return [
-            page,
-            destType.decodeText(),
-            ...dest.asArray()
-                .slice(2)
-                // .filter((param): param is PDFNumber => param instanceof PDFNumber)
-                .map((num) => num instanceof PDFNumber ? num.asNumber() : null)
-        ];
-    }
-
-    async ensureDestArray(dest: string | DestArray, doc: PDFDocumentProxy) {
-        if (typeof dest === 'string') {
-            const destArray = await doc.getDestination(dest) as PDFJsDestArray;
-            if (!destArray) return null;
-            dest = this.normalizePDFJsDestArray(destArray, await doc.getPageIndex(destArray[0]) + 1);
-        }
-
-        return dest;
-    }
-
-    async destToPageNumber(dest: string | DestArray, doc: PDFDocumentProxy) {
-        if (typeof dest === 'string') {
-            const pdfJsDestArray = await doc.getDestination(dest);
-            if (!pdfJsDestArray) return null;
-            const page = await doc.getPageIndex(pdfJsDestArray[0]);
-            return page + 1;
-        }
-
-        return dest[0] + 1;
-    }
-
     /**
      * page: a 0-based page number
      * destType.name: Obsidian only supports "XYZ" and "FitBH"
@@ -370,17 +282,6 @@ export class PDFPlusLib {
                 subpath += `&offset=${state.left},${state.top},${state.zoom ?? 0}`;
             }
             return subpath;
-        }
-        return null;
-    }
-
-    viewStateToDestArray(state: PDFViewState, fitBH: boolean = false): DestArray | null {
-        if (typeof state.left === 'number' && typeof state.top === 'number') {
-            if (fitBH) { // Destination type = "FitBH"
-                return [state.page - 1, 'FitBH', state.top];
-            } else { // Destination type = "XYZ"
-                return [state.page - 1, 'XYZ', state.left, state.top, state.zoom ?? 0];
-            }
         }
         return null;
     }
@@ -457,71 +358,6 @@ export class PDFPlusLib {
         }
 
         return 'md' !== file.extension ? '!' + nonEmbedLink : nonEmbedLink;
-    }
-
-    getBacklinkIndexForFile(file: TFile) {
-        return new PDFBacklinkIndex(this.plugin, file);
-    }
-
-    async getLatestBacklinkIndexForFile(file: TFile) {
-        const backlinkIndex = this.getBacklinkIndexForFile(file);
-        await this.metadataCacheUpdatePromise;
-        backlinkIndex.init();
-        return backlinkIndex;
-    }
-
-    async getLatestBacklinksForAnnotation(file: TFile, pageNumber: number, id: string) {
-        const index = await this.getLatestBacklinkIndexForFile(file);
-        return index.getPageIndex(pageNumber).annotations.get(id);
-    }
-
-    // TODO: rewrite using PDFBacklinkIndex
-    isBacklinked(file: TFile, subpathParams?: { page: number, selection?: [number, number, number, number], annotation?: string }): boolean {
-        // validate parameters
-        if (subpathParams) {
-            const { page, selection, annotation } = subpathParams;
-            if (isNaN(page) || page < 1) throw new Error('Invalid page number');
-            if (selection && (selection.length !== 4 || selection.some((pos) => isNaN(pos)))) throw new Error('Invalid selection');
-            if (selection && typeof annotation === 'string') throw new Error('Selection and annotation cannot be used together');
-        }
-
-        // query type
-        const isFileQuery = !subpathParams;
-        const isPageQuery = subpathParams && !subpathParams.selection && !subpathParams.annotation;
-        const isSelectionQuery = subpathParams && !!(subpathParams.selection);
-        const isAnnotationQuery = typeof subpathParams?.annotation === 'string';
-
-        const backlinkDict = this.app.metadataCache.getBacklinksForFile(file);
-
-        if (isFileQuery) return backlinkDict.count() > 0;
-
-        for (const sourcePath of backlinkDict.keys()) {
-            const backlinks = backlinkDict.get(sourcePath);
-            if (!backlinks) continue;
-
-            for (const backlink of backlinks) {
-                const { subpath } = parseLinktext(backlink.link);
-                const result = parsePDFSubpath(subpath);
-                if (!result) continue;
-
-                if (isPageQuery && result.page === subpathParams.page) return true;
-                if (isSelectionQuery
-                    && 'beginIndex' in result
-                    && result.page === subpathParams.page
-                    && result.beginIndex === subpathParams.selection![0]
-                    && result.beginOffset === subpathParams.selection![1]
-                    && result.endIndex === subpathParams.selection![2]
-                    && result.endOffset === subpathParams.selection![3]
-                ) return true;
-                if (isAnnotationQuery
-                    && 'annotation' in result
-                    && result.page === subpathParams.page
-                    && result.annotation === subpathParams.annotation
-                ) return true;
-            }
-        }
-
-        return false;
     }
 
     getPDFView(activeOnly: boolean = false): PDFView | null {
@@ -683,21 +519,6 @@ export class PDFPlusLib {
         return this.getPage(true)?.annotationLayer?.annotationLayer.getAnnotation(id);
     }
 
-    getTextContentItems() {
-        const textLayer = this.getPage(true)?.textLayer;
-        if (textLayer) {
-            return utils.getTextLayerInfo(textLayer)?.textContentItems;
-        }
-    }
-
-    getPDFDocument(activeOnly: boolean = false) {
-        return this.getPDFViewer(activeOnly)?.pdfDocument;
-    }
-
-    getBacklinkVisualizer(activeOnly: boolean = false) {
-        return this.getPDFViewerComponent(activeOnly)?.visualizer;
-    }
-
     search(findBar: PDFFindBar, query: string, settings?: Partial<PDFSearchSettings>, findPrevious?: boolean) {
         findBar.showSearch();
         findBar.searchComponent.setValue(query);
@@ -720,67 +541,6 @@ export class PDFPlusLib {
         if (matchDiacriticsToggleEl) matchDiacriticsToggleEl.toggleClass('is-enabled', findBar.searchSettings.matchDiacritics);
         if (entireWordToggleEl) entireWordToggleEl.toggleClass('is-enabled', findBar.searchSettings.entireWord);
         if (caseSensitiveToggleIconEl) caseSensitiveToggleIconEl.toggleClass('is-active', findBar.searchSettings.caseSensitive);
-    }
-
-    async loadPDFDocument(file: TFile): Promise<PDFDocumentProxy> {
-        const buffer = await this.app.vault.readBinary(file);
-        return await this.loadPDFDocumentFromArrayBufferOrUrl({ data: buffer });
-    }
-
-    async loadPDFDocumentFromArrayBuffer(buffer: ArrayBuffer): Promise<PDFDocumentProxy> {
-        return await this.loadPDFDocumentFromArrayBufferOrUrl({ data: buffer });
-    }
-
-    async loadPDFDocumentFromArrayBufferOrUrl(source: { data: ArrayBuffer } | { url: string }): Promise<PDFDocumentProxy> {
-        const loadingTask = window.pdfjsLib.getDocument({
-            ...source,
-            cMapPacked: true,
-            cMapUrl: '/lib/pdfjs/cmaps/',
-            standardFontDataUrl: '/lib/pdfjs/standard_fonts/',
-        });
-        return await loadingTask.promise;
-    }
-
-    async loadPdfLibDocument(file: TFile, readonly: boolean = false): Promise<PDFDocument> {
-        const buffer = await this.app.vault.readBinary(file);
-        return await this.loadPdfLibDocumentFromArrayBuffer(buffer);
-    }
-
-    async loadPdfLibDocumentFromArrayBuffer(buffer: ArrayBuffer, readonly: boolean = false): Promise<PDFDocument> {
-        try {
-            return await PDFDocument.load(buffer, { ignoreEncryption: readonly });
-        } catch (e) {
-            if (e instanceof EncryptedPDFError) {
-                new Notice(`${this.plugin.manifest.name}: The PDF file is encrypted. This plugin currently does not support editing encrypted PDF files.`, 8);
-            }
-            throw e;
-        }
-    }
-
-    async getPdfLibDocument(activeOnly: boolean = false) {
-        const doc = this.getPDFDocument(activeOnly);
-        if (doc) {
-            return await this.loadPdfLibDocumentFromArrayBuffer(await doc.getData());
-        }
-    }
-
-    async getPdfLibPage(activeOnly: boolean = false) {
-        const pdfViewer = this.getPDFViewer(activeOnly);
-        if (!pdfViewer) return;
-        const pageNumber = pdfViewer.currentPageNumber;
-        if (pageNumber === undefined) return;
-        const doc = await this.loadPdfLibDocumentFromArrayBuffer(await pdfViewer.pdfDocument.getData());
-        if (doc) {
-            return doc.getPage(pageNumber - 1);
-        }
-    }
-
-    getPDFViewFromChild(child: PDFViewerChild): PDFView | null {
-        let view: PDFView | null = null;
-        this.workspace.iteratePDFViews((v) => {
-            if (v.viewer.child === child) view = v;
-        });
-        return view;
     }
 
     isPDFView(view: View): view is PDFView {
@@ -807,18 +567,6 @@ export class PDFPlusLib {
         return view instanceof TextFileView && view.getViewType() === 'canvas' && 'canvas' in view;
     }
 
-    isCanvasPDFNode(node: CanvasNode): node is CanvasFileNode {
-        // What is the optimal way to write this function in TypeScript?
-        // Ideally, I want TypeScript to understand that if the `data.type ==='file'` check passes,
-        // then `node` is a CanvasFileNode and `node.getData()` is a CanvasFileData.
-        const data = node.getData();
-        if (data.type === 'file') {
-            const path = (data as CanvasFileData).file;
-            return path.endsWith('.pdf');
-        }
-        return false;
-    }
-
     isBacklinkView(view: View): view is BacklinkView {
         // The instanceof check is necessary for correctly handling DeferredView.
         return view instanceof FileView && view.getViewType() === 'backlink';
@@ -829,88 +577,9 @@ export class PDFPlusLib {
         return view instanceof TextFileView && view.getViewType() === 'excalidraw';
     }
 
-    getAvailablePathForCopy(file: TFile) {
-        return this.app.vault.getAvailablePath(removeExtension(file.path), file.extension);
-    }
-
-    get metadataCacheUpdatePromise() {
-        return new Promise<void>((resolve) => this.app.metadataCache.onCleanCache(resolve));
-    }
-
-    getSelectedText(textContentItems: TextContentItem[], beginIndex: number, beginOffset: number, endIndex: number, endOffset: number) {
-        if (beginIndex === endIndex) {
-            return this.toSingleLine(textContentItems[beginIndex].str.slice(beginOffset, endOffset));
-        }
-        const texts = [];
-        texts.push(textContentItems[beginIndex].str.slice(beginOffset));
-        for (let i = beginIndex + 1; i < endIndex; i++) {
-            texts.push(textContentItems[i].str);
-        }
-        texts.push(textContentItems[endIndex].str.slice(0, endOffset));
-        return this.toSingleLine(texts.join('\n'));
-    }
-
-    requirePluginVersion(id: string, version: string): boolean {
-        const plugin = this.app.plugins.plugins[id];
-        if (!plugin) return false;
-        const currentVersion = plugin.manifest.version;
-        return currentVersion === version || isVersionNewerThan(currentVersion, version);
-    }
-
-    requirePluginNewerThan(id: string, version: string): boolean {
-        const plugin = this.app.plugins.plugins[id];
-        if (!plugin) return false;
-        const currentVersion = plugin.manifest.version;
-        return isVersionNewerThan(currentVersion, version);
-    }
-
-    onDocumentReady(pdfViewer: ObsidianViewer, callback: (doc: PDFDocumentProxy) => any) {
-        if (pdfViewer.pdfLoadingTask) {
-            pdfViewer.pdfLoadingTask.promise.then((doc) => callback(doc));
-            return;
-        }
-
-        // Callback functions in `pdfPlusCallbacksOnDocumentLoaded` are executed in `pdfViewer.load`.
-        // See `patchObsidianViewer` in src/patchers/pdf-internals.ts.
-        if (!pdfViewer.pdfPlusCallbacksOnDocumentLoaded) {
-            pdfViewer.pdfPlusCallbacksOnDocumentLoaded = [];
-        }
-        pdfViewer.pdfPlusCallbacksOnDocumentLoaded.push(callback);
-    }
-
     /** Process (possibly) multiline strings cleverly to convert it into a single line string. */
     toSingleLine(str: string): string {
         return toSingleLine(str, this.plugin.settings.removeWhitespaceBetweenCJChars);
-    }
-
-    /** Write data to the file at path. */
-    async write(path: string, data: string | ArrayBuffer, existOk: boolean): Promise<TFile | null> {
-        const file = this.app.vault.getAbstractFileByPath(path);
-
-        if (file instanceof TFile) {
-            if (!existOk) {
-                new Notice(`${this.plugin.manifest.name}: File already exists: ${path}`);
-            }
-            if (typeof data === 'string') {
-                await this.app.vault.modify(file, data);
-            } else {
-                await this.app.vault.modifyBinary(file, data);
-            }
-            return file;
-        } else if (file === null) {
-            const folderPath = normalizePath(path.split('/').slice(0, -1).join('/'));
-            if (folderPath) {
-                const folderExists = !!(this.app.vault.getAbstractFileByPath(folderPath));
-                if (!folderExists) await this.app.vault.createFolder(folderPath);
-            }
-            if (typeof data === 'string') {
-                return await this.app.vault.create(path, data);
-            } else {
-                return await this.app.vault.createBinary(path, data);
-            }
-        }
-
-        return null;
     }
 
     async checkForUpdates(options?: {

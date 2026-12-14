@@ -111,29 +111,6 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
         };
     }
 
-    getCommand(id: string) {
-        if (id.startsWith(this.plugin.manifest.id + ':')) {
-            id = id.slice(this.plugin.manifest.id.length + 1);
-        }
-        return this.commands[id];
-    }
-
-    listCommands() {
-        return Object.values(this.commands);
-    }
-
-    listCommandNames() {
-        return Object.values(this.commands)
-            .map((command) => this.stripCommandNamePrefix(command.name));
-    }
-
-    stripCommandNamePrefix(name: string) {
-        if (name.startsWith(this.plugin.manifest.name + ': ')) {
-            return name.slice(this.plugin.manifest.name.length + 2);
-        }
-        return name;
-    }
-
     annotate(checking: boolean) {
         if (this.lib.annotate.annotateSelection(checking)) return true;
 

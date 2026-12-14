@@ -2,9 +2,6 @@
 // Typescript utilities //
 //////////////////////////
 
-// Inspired by https://stackoverflow.com/a/50851710/13613783
-export type KeysOfType<Obj, Type> = NonNullable<{ [k in keyof Obj]: Obj[k] extends Type ? k : never }[keyof Obj]>;
-
 /** Similar to Required<T>, but only makes the specified properties (Prop) required */
 export type PropRequired<T, Prop extends keyof T> = T & Pick<Required<T>, Prop>;
 

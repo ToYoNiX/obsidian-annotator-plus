@@ -8,7 +8,6 @@ import { normalizeHeadingSetting } from 'utils/insert-under-heading';
 
 export type SelectionBacklinkVisualizeStyle = 'highlight' | 'underline';
 type HoverHighlightAction = 'open' | 'preview';
-export type ImageExtension = 'png' | 'jpg' | 'webp' | 'bmp';
 type MobileCopyAction = 'text' | 'obsidian' | 'pdf-plus';
 
 export interface NamedTemplate {

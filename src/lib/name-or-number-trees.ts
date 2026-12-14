@@ -2,7 +2,7 @@
  * The PDF spec, 7.9.6: "Name Trees" & 7.9.7: "Number Trees"
  */
 
-import { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFObject, PDFRef, PDFString } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFHexString, PDFName, PDFObject, PDFRef, PDFString } from '@cantoo/pdf-lib';
 
 
 abstract class NameOrNumberTree<Key extends string | number, TreeNode extends NameOrNumberTreeNode<Key>> {
@@ -57,12 +57,6 @@ export class NameTree extends NameOrNumberTree<string, NameTreeNode> {
     }
 }
 
-export class NumberTree extends NameOrNumberTree<number, NumberTreeNode> {
-    createNode(dict: PDFDict): NumberTreeNode {
-        return new NumberTreeNode(dict);
-    }
-}
-
 abstract class NameOrNumberTreeNode<Key extends string | number> {
     abstract readonly leafKey: string;
 
@@ -85,14 +79,6 @@ abstract class NameOrNumberTreeNode<Key extends string | number> {
 
     isUniqueNode(): boolean {
         return this.isRoot() && this._dictHas(this.leafKey);
-    }
-
-    isLeaf(): boolean {
-        return this._dictHas('Limits') && this._dictHas(this.leafKey);
-    }
-
-    isIntermediate(): boolean {
-        return this._dictHas('Limits') && this._dictHas('Kids');
     }
 
     get kids(): (typeof this)[] | null {
@@ -213,48 +199,6 @@ abstract class NameOrNumberTreeNode<Key extends string | number> {
         return leaves;
     }
 
-    sortKids() {
-        const kids = this.kids;
-        if (!kids) return;
-
-        kids.sort((a, b) => {
-            const aLimits = a.limits;
-            const bLimits = b.limits;
-            if (!aLimits || !bLimits) throw new Error('Kid has no limits');
-
-            return aLimits[0] < bLimits[0] ? -1
-                : aLimits[0] > bLimits[0] ? 1
-                    : 0;
-        });
-
-        const newKids = PDFArray.withContext(this.dict.context);
-        for (const kid of kids) {
-            newKids.push(kid.dict);
-        }
-
-        this.dict.set(PDFName.of('Kids'), newKids);
-    }
-
-    /** Merge all descendant nodes into a new single leaf (or the root node if this is the root). */
-    flatten() {
-        if (this.isUniqueNode()) return;
-        if (this.isLeaf()) return;
-
-        // Update the "Names" or "Nums" entry of this node.
-        const newNamesOrNums = PDFArray.withContext(this.dict.context);
-        // Assuming that kids are sorted.
-        for (const [key, value] of this) {
-            newNamesOrNums.push(this._toPDFStringOrPDFNumber(key));
-            newNamesOrNums.push(value);
-        }
-        this.dict.set(PDFName.of(this.leafKey), newNamesOrNums);
-
-        // Since this node is going to be a leaf node, it should not have kids.
-        this.dict.delete(PDFName.of('Kids'));
-
-        // No need to update "Limits".
-    }
-
     iter(callbacks: { enter?: (node: NameOrNumberTreeNode<Key>) => any, leave?: (node: NameOrNumberTreeNode<Key>) => any }) {
         callbacks.enter?.(this);
         this.kids?.forEach((kid) => kid.iter(callbacks));
@@ -360,25 +304,6 @@ export class NameTreeNode extends NameOrNumberTreeNode<string> {
     }
 
     get names() {
-        return this._getNamesOrNums();
-    }
-}
-
-export class NumberTreeNode extends NameOrNumberTreeNode<number> {
-    get leafKey() {
-        return 'Nums';
-    }
-
-    _toStringOrNumber(key: PDFObject): number {
-        if (key instanceof PDFNumber) return key.asNumber();
-        throw new Error('Key is not a PDFNumber');
-    }
-
-    _toPDFStringOrPDFNumber(key: number): PDFNumber {
-        return PDFNumber.of(key);
-    }
-
-    get nums() {
         return this._getNamesOrNums();
     }
 }

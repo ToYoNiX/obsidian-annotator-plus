@@ -17,32 +17,9 @@ export function hexToRgb(hexColor: HexString) {
     } : null;
 }
 
-// Thanks https://stackoverflow.com/a/5624139
-export function rgbToHex(rgb: RGB) {
-    const { r, g, b } = rgb;
-    return '#' + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
-}
-
 export function rgbStringToObject(rgbString: string): RGB {
     const [r, g, b] = rgbString // "R, G, B"
         .split(',')
         .map((s) => parseInt(s.trim())); // [R, G, B];
     return { r, g, b };
-}
-
-export function getObsidianDefaultHighlightColorRGB(): RGB {
-    const [r, g, b] = getComputedStyle(document.body)
-        .getPropertyValue('--text-highlight-bg-rgb') // "R, G, B"
-        .split(',')
-        .map((s) => parseInt(s.trim())); // [R, G, B];
-    return { r, g, b };
-}
-
-export function getBorderRadius() {
-    const cssValue = getComputedStyle(document.body).getPropertyValue('--radius-s');
-    if (cssValue.endsWith('px')) {
-        const px = parseInt(cssValue.slice(0, -2));
-        if (!isNaN(px)) return px;
-    }
-    return 0;
 }
