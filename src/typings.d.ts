@@ -13,7 +13,6 @@ import { BacklinkPanePDFManager } from 'pdf-backlink';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { ColorPalette } from 'color-palette';
 import { ScrollMode, SidebarView, SpreadMode } from 'pdfjs-enums';
-import { BibliographyManager } from 'bib';
 
 
 declare global {
@@ -177,7 +176,6 @@ interface PDFViewerChild {
     externalFileUrl: string | null;
     /** `annotationHighlight`'s counterpart for rectangle selections. */
     rectHighlight: HTMLElement | null;
-    bib: BibliographyManager | null;
 }
 
 interface PDFHighlight {

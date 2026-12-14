@@ -1,4 +1,4 @@
-import { Constructor, EventRef, Events, FileSystemAdapter, Keymap, Menu, Notice, ObsidianProtocolData, PaneType, Platform, Plugin, SettingTab, TFile, apiVersion, loadPdfJs, requireApiVersion } from 'obsidian';
+import { Constructor, EventRef, Events, Keymap, Menu, Notice, ObsidianProtocolData, PaneType, Platform, Plugin, SettingTab, TFile, apiVersion, loadPdfJs, requireApiVersion } from 'obsidian';
 import * as pdflib from '@cantoo/pdf-lib';
 
 import { patchPDFView, patchPDFInternals, patchBacklink, patchWorkspace, patchPagePreview, patchClipboardManager, patchPDFInternalFromPDFEmbed, patchMenu } from 'patchers';
@@ -12,7 +12,6 @@ import { subpathToParams, OverloadParameters, focusObsidian, isTargetHTMLElement
 import { DestArray, PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent, Rect } from 'typings';
 import { InstallerVersionModal } from 'modals';
 import { PDFExternalLinkPostProcessor, PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
-import { BibliographyManager } from 'bib';
 import { DataviewInlineFieldsModal, withFilesWithInlineFields } from 'lib/dataview';
 
 
@@ -72,7 +71,6 @@ export default class PDFPlus extends Plugin {
 	lastAnnotationPopupChild: PDFViewerChild | null = null;
 	/** Stores the file and the explicit destination array corresponding to the last link copied with the "Copy link to current page view" command */
 	lastCopiedDestInfo: { file: TFile, destArray: DestArray } | { file: TFile, destName: string } | null = null;
-	citationIdRegex: RegExp;
 	/** Maps a `div.pdf-container` element to the corresponding `PDFViewerChild` object. */
 	// In most use cases of this map, the goal is also achieved by using lib.workspace.iteratePDFViewerChild.
 	// However, **before PDF++ 0.40.18**, a PDF embed inside a Canvas text node cannot be handled by the function, so we needed this map.
@@ -133,22 +131,6 @@ export default class PDFPlus extends Plugin {
 
 	/** Perform clean-ups not registered explicitly. */
 	async cleanUpResources() {
-		await this.cleanUpAnystyleFiles();
-	}
-
-	/** Clean up the AnyStyle input files and their directory (.obsidian/plugins/pdf-plus/anystyle) */
-	async cleanUpAnystyleFiles() {
-		const adapter = this.app.vault.adapter;
-		if (Platform.isDesktopApp && adapter instanceof FileSystemAdapter) {
-			const anyStyleInputDir = this.getAnyStyleInputDir();
-			if (anyStyleInputDir) {
-				try {
-					await adapter.rmdir(anyStyleInputDir, true);
-				} catch (err) {
-					if (err.code !== 'ENOENT') throw err;
-				}
-			}
-		}
 	}
 
 	checkVersion() {
@@ -189,15 +171,6 @@ export default class PDFPlus extends Plugin {
 		}
 		this.settings = Object.assign(this.getDefaultSettings(), data);
 
-		this.setCitationIdRegex();
-
-		// The AnyStyle path had been saved in data.json until v0.39.3, but now it's saved in the local storage
-		if (!this.settings.anystylePath) {
-			const anystylePathFromLocalStorage = this.loadLocalStorage('anystylePath');
-			if (typeof anystylePathFromLocalStorage === 'string') {
-				this.settings.anystylePath = anystylePathFromLocalStorage;
-			}
-		}
 
 		/** Correct invalid settings */
 		if (this.settings.defaultDisplayTextFormatIndex < 0 || this.settings.defaultDisplayTextFormatIndex >= this.settings.displayTextFormats.length) {
@@ -336,13 +309,7 @@ export default class PDFPlus extends Plugin {
 	}
 
 	async saveSettings() {
-		const settings: any = Object.assign({}, this.settings);
-
-		// AnyStyle path: save to local storage, not to data.json
-		this.saveLocalStorage('anystylePath', settings.anystylePath);
-		delete settings.anystylePath;
-
-		await this.saveData(settings);
+		await this.saveData(this.settings);
 	}
 
 	loadLocalStorage(key: string) {
@@ -351,13 +318,6 @@ export default class PDFPlus extends Plugin {
 
 	saveLocalStorage(key: string, value?: any) {
 		this.app.saveLocalStorage(this.manifest.id + '-' + key, value);
-	}
-
-	setCitationIdRegex() {
-		const sources = this.settings.citationIdPatterns
-			.split(/\r?\n/)
-			.filter((line) => line.trim());
-		this.citationIdRegex = new RegExp(sources.join('|'));
 	}
 
 	private registerRibbonIcons() {
@@ -660,12 +620,7 @@ export default class PDFPlus extends Plugin {
 
 		this.registerHoverLinkSource(PDFInternalLinkPostProcessor.HOVER_LINK_SOURCE_ID, {
 			defaultMod: true,
-			display: 'Annotator Plus: internal links in PDF (except for citations)'
-		});
-
-		this.registerHoverLinkSource(BibliographyManager.HOVER_LINK_SOURCE_ID, {
-			defaultMod: false,
-			display: 'Annotator Plus: citation links in PDF'
+			display: 'Annotator Plus: internal links in PDF'
 		});
 
 		this.registerHoverLinkSource(PDFExternalLinkPostProcessor.HOVER_LINK_SOURCE_ID, {
@@ -790,11 +745,4 @@ export default class PDFPlus extends Plugin {
 		return tab;
 	}
 
-	getAnyStyleInputDir() {
-		const pdfPlusDirPath = this.manifest.dir;
-		if (pdfPlusDirPath) {
-			return pdfPlusDirPath + '/anystyle';
-		}
-		return null;
-	}
 }

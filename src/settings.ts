@@ -12,7 +12,6 @@ export type SelectionBacklinkVisualizeStyle = 'highlight' | 'underline';
 type HoverHighlightAction = 'open' | 'preview';
 type NewFileLocation = 'root' | 'current' | 'folder';
 export type ImageExtension = 'png' | 'jpg' | 'webp' | 'bmp';
-type ActionOnCitationHover = 'none' | 'pdf-plus-bib-popover' | 'google-scholar-popover';
 type MobileCopyAction = 'text' | 'obsidian' | 'pdf-plus';
 
 export interface NamedTemplate {
@@ -213,12 +212,6 @@ export interface PDFPlusSettings {
 	hoverableDropdownMenuInToolbar: boolean;
 	zoomLevelInputBoxInToolbar: boolean;
 	popoverPreviewOnExternalLinkHover: boolean;
-	actionOnCitationHover: ActionOnCitationHover;
-	anystylePath: string;
-	enableBibInEmbed: boolean;
-	enableBibInHoverPopover: boolean;
-	enableBibInCanvas: boolean;
-	citationIdPatterns: string;
 	copyAsSingleLine: boolean;
 	removeWhitespaceBetweenCJChars: boolean;
 	// Follows the same format as Obsidian's "Default location for new attachments
@@ -498,12 +491,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	hoverableDropdownMenuInToolbar: true,
 	zoomLevelInputBoxInToolbar: true,
 	popoverPreviewOnExternalLinkHover: true,
-	actionOnCitationHover: 'pdf-plus-bib-popover',
-	anystylePath: '',
-	enableBibInEmbed: false,
-	enableBibInHoverPopover: false,
-	enableBibInCanvas: true,
-	citationIdPatterns: '^cite.\n^bib\\d+$',
 	copyAsSingleLine: true,
 	removeWhitespaceBetweenCJChars: true,
 	dummyFileFolderPath: '',
