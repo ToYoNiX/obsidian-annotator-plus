@@ -754,10 +754,6 @@ export class PDFPlusLib {
         return this.getPDFViewerChild(activeOnly)?.bib;
     }
 
-    getVim(activeOnly: boolean = false) {
-        return this.getPDFViewerComponent(activeOnly)?.vim;
-    }
-
     search(findBar: PDFFindBar, query: string, settings?: Partial<PDFSearchSettings>, findPrevious?: boolean) {
         findBar.showSearch();
         findBar.searchComponent.setValue(query);

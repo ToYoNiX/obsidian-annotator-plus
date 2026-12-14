@@ -227,20 +227,6 @@ export interface PDFPlusSettings {
 	dummyFileFolderPath: string;
 	externalURIPatterns: string[];
 	modifierToDropExternalPDFToCreateDummy: Modifier[];
-	vim: boolean;
-	vimrcPath: string;
-	vimVisualMotion: boolean;
-	vimScrollSize: number;
-	vimLargerScrollSizeWhenZoomIn: boolean;
-	vimContinuousScrollSpeed: number;
-	vimSmoothScroll: boolean;
-	vimHlsearch: boolean;
-	vimIncsearch: boolean;
-	enableVimInContextMenu: boolean;
-	enableVimOutlineMode: boolean;
-	vimSmoothOutlineMode: boolean;
-	vimHintChars: string;
-	vimHintArgs: string;
 	PATH: string;
 	autoCheckForUpdates: boolean;
 	fixObsidianTextSelectionBug: boolean;
@@ -526,20 +512,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 		'https://arxiv.org/pdf/.*'
 	],
 	modifierToDropExternalPDFToCreateDummy: ['Shift'],
-	vim: false,
-	vimrcPath: '',
-	vimVisualMotion: true,
-	vimScrollSize: 40,
-	vimLargerScrollSizeWhenZoomIn: true,
-	vimContinuousScrollSpeed: 1.2,
-	vimSmoothScroll: true,
-	vimHlsearch: true,
-	vimIncsearch: true,
-	enableVimInContextMenu: true,
-	enableVimOutlineMode: true,
-	vimSmoothOutlineMode: true,
-	vimHintChars: 'hjklasdfgyuiopqwertnmzxcvb',
-	vimHintArgs: 'all',
 	PATH: '',
 	autoCheckForUpdates: false,
 	fixObsidianTextSelectionBug: true,

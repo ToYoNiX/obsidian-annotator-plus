@@ -1,4 +1,4 @@
-import { Constructor, EventRef, Events, FileSystemAdapter, Keymap, Menu, Notice, ObsidianProtocolData, PaneType, Platform, Plugin, SettingTab, TFile, addIcon, apiVersion, loadPdfJs, requireApiVersion } from 'obsidian';
+import { Constructor, EventRef, Events, FileSystemAdapter, Keymap, Menu, Notice, ObsidianProtocolData, PaneType, Platform, Plugin, SettingTab, TFile, apiVersion, loadPdfJs, requireApiVersion } from 'obsidian';
 import * as pdflib from '@cantoo/pdf-lib';
 
 import { patchPDFView, patchPDFInternals, patchBacklink, patchWorkspace, patchPagePreview, patchClipboardManager, patchPDFInternalFromPDFEmbed, patchMenu } from 'patchers';
@@ -7,7 +7,7 @@ import { AutoCopyMode } from 'auto-copy';
 import { ColorPalette } from 'color-palette';
 import { DomManager } from 'dom-manager';
 import { PDFCroppedEmbed } from 'pdf-cropped-embed';
-import { DEFAULT_SETTINGS, PDFPlusSettings, PDFPlusSettingTab } from 'settings';
+import { DEFAULT_SETTINGS, PDFPlusSettings, PDFPlusSettingTab, isPDFPlusSettingsKey } from 'settings';
 import { subpathToParams, OverloadParameters, focusObsidian, isTargetHTMLElement } from 'utils';
 import { DestArray, PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent, Rect } from 'typings';
 import { InstallerVersionModal } from 'modals';
@@ -72,7 +72,6 @@ export default class PDFPlus extends Plugin {
 	lastAnnotationPopupChild: PDFViewerChild | null = null;
 	/** Stores the file and the explicit destination array corresponding to the last link copied with the "Copy link to current page view" command */
 	lastCopiedDestInfo: { file: TFile, destArray: DestArray } | { file: TFile, destName: string } | null = null;
-	vimrc: string | null = null;
 	citationIdRegex: RegExp;
 	/** Maps a `div.pdf-container` element to the corresponding `PDFViewerChild` object. */
 	// In most use cases of this map, the goal is also achieved by using lib.workspace.iteratePDFViewerChild.
@@ -94,7 +93,6 @@ export default class PDFPlus extends Plugin {
 	async onload() {
 		this.checkVersion();
 
-		this.addIcons();
 
 		await loadPdfJs();
 
@@ -171,11 +169,6 @@ export default class PDFPlus extends Plugin {
 		InstallerVersionModal.openIfNecessary(this);
 	}
 
-	private addIcons() {
-		// fill="currentColor" is necessary for the icon to inherit the color of the parent element!
-		addIcon('vim', '<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="48" fill="currentColor" style="letter-spacing:2; font-weight:bold;">VIM</text>');
-	}
-
 	getDefaultSettings() {
 		// Use structuredClone to ensure DEFAULT_SETTINGS and its properties are intact
 		return structuredClone(DEFAULT_SETTINGS);
@@ -189,15 +182,9 @@ export default class PDFPlus extends Plugin {
 	async loadSettings() {
 		const data = await this.loadData();
 		if (data && typeof data === 'object') {
-			// Annotator Plus: options removed when the settings were cut down to three
-			for (const key of [
-				'autoAnnotate', 'autoAnnotateToggleRibbonIcon', 'autoAnnotateIconName', 'annotationTarget', 'annotationFallback',
-				'annotationCreateHeading', 'annotationInsertPosition', 'annotationBlankLineBetweenBlocks', 'annotationTrimEmptyQuoteLines',
-				'annotationCopyFormat', 'annotationSkipDuplicates', 'annotationAlsoCopy', 'annotationShowNotice', 'annotationClearSelection',
-				'annotationScrollOpenNotes', 'annotateMenuHiddenFormats', 'touchMode', 'touchAutoCopy', 'touchShowMenuAfterSelection',
-				'touchFlatMenu', 'touchHideCustomizeItem', 'touchLargeMenuItems',
-			]) {
-				delete data[key];
+			// Drop the options of features that have been removed
+			for (const key of Object.keys(data)) {
+				if (!isPDFPlusSettingsKey(key)) delete data[key];
 			}
 		}
 		this.settings = Object.assign(this.getDefaultSettings(), data);
@@ -603,13 +590,6 @@ export default class PDFPlus extends Plugin {
 			if (file instanceof TFile && this.settings.newFileTemplatePath === file.path) {
 				this.settings.newFileTemplatePath = '';
 				this.saveSettings();
-			}
-		}));
-
-		// Keep the vimrc content up-to-date
-		this.registerEvent(this.app.vault.on('modify', async (file) => {
-			if (file instanceof TFile && file.path === this.settings.vimrcPath) {
-				this.vimrc = await this.app.vault.read(file);
 			}
 		}));
 
