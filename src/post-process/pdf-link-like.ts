@@ -58,22 +58,17 @@ abstract class PDFLinkLikePostProcessor implements HoverParent {
         this.child = child;
         this.targetEl = targetEl;
 
-        if (this.useModifierKey()) this.registerClickToOpenInNewLeaf();
-        if (this.shouldShowHoverPopover()) this.registerHover();
-        if (this.shouldRecordHistory()) this.registerClickToRecordHistory();
+        this.registerClickToOpenInNewLeaf();
+        this.registerHover();
+        // Embeds don't record history
+        if (!this.child.opts.isEmbed) this.registerClickToRecordHistory();
     }
 
     abstract getLinkText(evt: MouseEvent): Promise<string | null>;
 
-    abstract useModifierKey(): boolean;
-
-    abstract shouldShowHoverPopover(): boolean;
-
     get hoverLinkSourceId() {
         return (this.constructor as typeof PDFLinkLikePostProcessor).HOVER_LINK_SOURCE_ID;
     }
-
-    abstract shouldRecordHistory(): boolean;
 
     get file() {
         return this.child.file;
@@ -213,21 +208,8 @@ export class PDFInternalLinkPostProcessor extends PDFDestinationHolderPostProces
         return this.linkAnnotationElement.data.dest;
     }
 
-    useModifierKey() {
-        return this.plugin.settings.clickPDFInternalLinkWithModifierKey;
-    }
-
-    shouldShowHoverPopover() {
-        return this.plugin.settings.enableHoverPDFInternalLink;
-    }
-
     get hoverLinkSourceId() {
         return PDFInternalLinkPostProcessor.HOVER_LINK_SOURCE_ID;
-    }
-
-    shouldRecordHistory() {
-        return this.plugin.settings.recordPDFInternalLinkHistory
-            && !this.child.opts.isEmbed;
     }
 
     onHoverPopoverSet(hoverPopover: HoverPopover): void {
@@ -255,19 +237,6 @@ export class PDFOutlineItemPostProcessor extends PDFDestinationHolderPostProcess
         return this.item.item.dest;
     }
 
-    useModifierKey() {
-        return this.plugin.settings.clickOutlineItemWithModifierKey;
-    }
-
-    shouldShowHoverPopover() {
-        return this.plugin.settings.popoverPreviewOnOutlineHover;
-    }
-
-    shouldRecordHistory() {
-        return this.plugin.settings.recordHistoryOnOutlineClick
-            && !this.child.opts.isEmbed;
-    }
-    
     onHoverPopoverSet(hoverPopover: HoverPopover): void {
         super.onHoverPopoverSet(hoverPopover);
         hoverPopover.hoverEl.addClass('pdf-plus-outline-item-popover');
@@ -287,19 +256,6 @@ export class PDFThumbnailItemPostProcessor extends PDFLinkLikePostProcessor {
         if (!anchorEl) return null;
         const subpath = anchorEl.getAttribute('href')!;
         return (this.file?.path ?? '') + subpath;
-    }
-
-    useModifierKey() {
-        return this.plugin.settings.clickThumbnailWithModifierKey;
-    }
-
-    shouldShowHoverPopover() {
-        return this.plugin.settings.popoverPreviewOnThumbnailHover;
-    }
-
-    shouldRecordHistory() {
-        return this.plugin.settings.recordHistoryOnThumbnailClick
-            && !this.child.opts.isEmbed;
     }
 
     onHoverPopoverSet(hoverPopover: HoverPopover): void {

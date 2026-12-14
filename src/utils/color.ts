@@ -1,4 +1,4 @@
-import { HexString, RGB } from 'obsidian';
+import { HexString } from 'obsidian';
 
 
 export function isHexString(color: string) {
@@ -15,11 +15,4 @@ export function hexToRgb(hexColor: HexString) {
         g: parseInt(result[2], 16),
         b: parseInt(result[3], 16)
     } : null;
-}
-
-export function rgbStringToObject(rgbString: string): RGB {
-    const [r, g, b] = rgbString // "R, G, B"
-        .split(',')
-        .map((s) => parseInt(s.trim())); // [R, G, B];
-    return { r, g, b };
 }

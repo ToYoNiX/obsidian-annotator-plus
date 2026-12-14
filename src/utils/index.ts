@@ -1,4 +1,4 @@
-import { Component, Modifier, Platform, CachedMetadata, ReferenceCache, parseLinktext, Menu } from 'obsidian';
+import { Component, Platform, CachedMetadata, ReferenceCache, parseLinktext, Menu } from 'obsidian';
 
 import { ObsidianViewer, OldTextLayerBuilder, PDFPageView, Rect, TextContentItem, TextLayerBuilder } from 'typings';
 
@@ -127,12 +127,6 @@ export function getTextLayerInfo(textLayerBuilder: TextLayerBuilder | OldTextLay
     return textLayerBuilder;
 }
 
-export const MODIFIERS: Modifier[] = ['Mod', 'Ctrl', 'Meta', 'Shift', 'Alt'];
-
-export function isModifierName(name: string): name is Modifier {
-    return (MODIFIERS as string[]).includes(name);
-}
-
 /** Check if the version `a` is newer than the version `b`. */
 export function isVersionNewerThan(a: string, b: string) {
     return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }) === 1;
@@ -213,10 +207,6 @@ export function isHoverEditor(pdfViewer: ObsidianViewer): boolean {
     return !!(pdfViewer.dom?.containerEl.closest('.hover-editor'));
 }
 
-export function focusObsidian() {
-    activeWindow.open('obsidian://');
-}
-
 export function getCJKRegexp(options?: Partial<{ japanese: boolean, korean: boolean }>) {
     options = { japanese: true, korean: true, ...options };
     let pattern = '';
@@ -257,7 +247,8 @@ export function getCJKRegexp(options?: Partial<{ japanese: boolean, korean: bool
 }
 
 /** Process (possibly) multiline strings cleverly to convert it into a single line string. */
-export function toSingleLine(str: string, removeWhitespaceBetweenCJChars = false): string {
+/** Joins the lines of the text, and removes the spaces between Chinese and Japanese characters. */
+export function toSingleLine(str: string): string {
     // Korean characters should be excluded because whitespace has a meaning in Korean.
     // https://github.com/RyotaUshio/obsidian-pdf-plus/issues/173
     const cjRegexp = getCJKRegexp({ korean: false });
@@ -267,9 +258,7 @@ export function toSingleLine(str: string, removeWhitespaceBetweenCJChars = false
         // Replace the line break with a whitespace if the line break is followed by a non-empty character.
         return next ? prev + ' ' + next : prev;
     });
-    if (removeWhitespaceBetweenCJChars) {
-        str = str.replace(new RegExp(`(${cjRegexp.source}) (?=${cjRegexp.source})`, 'g'), '$1');
-    }
+    str = str.replace(new RegExp(`(${cjRegexp.source}) (?=${cjRegexp.source})`, 'g'), '$1');
     return window.pdfjsViewer.removeNullCharacters(window.pdfjsLib.normalizeUnicode(str));
 }
 

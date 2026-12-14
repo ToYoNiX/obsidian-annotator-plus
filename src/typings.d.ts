@@ -1,14 +1,9 @@
-import { App, CachedMetadata, Component, Debouncer, EditableFileView, FileView, Modal, PluginSettingTab, Scope, SearchComponent, SearchMatches, SettingTab, TFile, SearchMatchPart, IconName, TFolder, TAbstractFile, MarkdownView, MarkdownFileInfo, Events, TextFileView, Reference, ViewStateResult, HoverPopover, Hotkey, KeymapEventHandler, Constructor, WorkspaceLeaf } from 'obsidian';
+import { App, CachedMetadata, Component, Debouncer, EditableFileView, FileView, Modal, PluginSettingTab, Scope, SearchComponent, SearchMatches, SettingTab, TFile, SearchMatchPart, IconName, Events, TextFileView, Reference, ViewStateResult, HoverPopover, KeymapEventHandler, Constructor, WorkspaceLeaf } from 'obsidian';
 import { CanvasData, CanvasFileData, CanvasGroupData, CanvasLinkData, CanvasNodeData, CanvasTextData } from 'obsidian/canvas';
 import { EditorView } from '@codemirror/view';
 import { PDFDocumentProxy, PDFPageProxy, PageViewport } from 'pdfjs-dist';
 import { AnnotationStorage } from 'pdfjs-dist/types/src/display/annotation_storage';
-import { PDFName, PDFNumber, PDFRef, PDFNull } from '@cantoo/pdf-lib';
-import { CapacitorGlobal } from '@capacitor/core';
-import { App as CapacitorAppPlugin } from '@capacitor/app';
-import { Device } from '@capacitor/device';
 
-import PDFPlus from 'main';
 import { BacklinkPanePDFManager } from 'pdf-backlink';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { ColorPalette } from 'color-palette';
@@ -17,7 +12,6 @@ import { ScrollMode, SidebarView, SpreadMode } from 'pdfjs-enums';
 
 declare global {
     interface Window {
-        pdfPlus?: PDFPlus;
         pdfjsLib: typeof import('pdfjs-dist');
         /**
          * Obsidian v1.7.7 or earlier: has the `ObsidianViewer` class. 
@@ -31,33 +25,9 @@ declare global {
             [key: string]: any;
         };
         electron?: typeof import('electron');
-        Capacitor: CapacitorGlobal & {
-            Plugins: {
-                // The following plugins are available only if Platform.isMobileApp is true.
-                // I don't know how to type them properly.
-                App: typeof CapacitorAppPlugin;
-                Device: typeof Device;
-            }
-        };
     }
 
-    interface Document {
-        caretPositionFromPoint(x: number, y: number, options?: CaretPositionFromPointOptions): CaretPosition | null;
-    }
 
-    interface Navigator {
-        userAgentData?: {
-            /** Returns an array of brand information containing the browser name and version. */
-            brands: Array<{
-                brand: string;
-                version: string;
-            }>;
-            /** Returns true if the user-agent is running on a mobile device. */
-            mobile: boolean;
-            /** Returns the platform brand the user-agent is running on. */
-            platform: string;
-        };
-    }
 
     interface Selection {
         modify(s: string, t: string, u: string): void;
@@ -214,15 +184,12 @@ interface ObsidianViewer {
     subpath: string | null;
     isEmbed: boolean;
     eventBus: EventBus;
-    externalServices: ObsidianServices;
     pdfViewer: PDFViewer | null;
     pdfSidebar: PDFSidebar;
     pdfOutlineViewer: PDFOutlineViewer;
     pdfThumbnailViewer: PDFThumbnailViewer;
     toolbar: PDFToolbar;
     findBar: PDFFindBar;
-    findController: PDFFindController;
-    pdfLinkService: PDFLinkService;
     pdfLoadingTask: { promise: Promise<PDFDocumentProxy> };
     setHeight(height?: number | 'page' | 'auto'): void;
     applySubpath(subpath: string): void;
@@ -239,25 +206,10 @@ interface ObsidianViewer {
     //////////////////////////
     // Added by this plugin //
     //////////////////////////
-    pdfPlusCallbacksOnDocumentLoaded?: ((doc: PDFDocumentProxy) => any)[];
 }
 
-interface ObsidianServices {
-    preferences: PDFJsAppOptions;
-    createPreferences(): ObsidianPreferences;
-}
 
-interface ObsidianPreferences {
-    preferences: PDFJsAppOptions;
-    getAll(): Promise<PDFJsAppOptions>;
-}
 
-export interface PDFJsAppOptions {
-    defaultZoomValue: string;
-    spreadModeOnLoad: SpreadMode;
-    scrollModeOnLoad: ScrollMode;
-    [key: string]: any;
-}
 
 interface PDFSidebar {
     isOpen: boolean;
@@ -383,11 +335,9 @@ interface PDFFindBar {
      * @param unusedArg This parameter seems to be unused.
      * @param counts See the explanation for `updateResultsCount()`.
      */
-    updateUIState(findState: number, unusedArg: any, counts?: PDFSearchMatchCounts): void;
     /**
      * @param counts Defaults to `{ current: 0, total: 0 }`.
      */
-    updateResultsCount(counts?: PDFSearchMatchCounts): void;
     open(): void;
     close(): void;
     toggle(): void;
@@ -402,14 +352,7 @@ interface PDFSearchSettings {
     entireWord: boolean;
 }
 
-interface PDFSearchMatchCounts {
-    current: number;
-    total: number;
-}
 
-interface PDFFindController {
-    [name: string]: unknown;
-}
 
 interface PDFViewer {
     pdfDocument: PDFDocumentProxy;
@@ -447,7 +390,6 @@ interface PDFViewer {
     viewer: HTMLElement;
     container: HTMLElement; // div.pdf-viewer-container
     eventBus: EventBus;
-    linkService: PDFLinkService;
     getPageView(page: number): PDFPageView;
     scrollPageIntoView(params: { pageNumber: number, destArray?: [number, { name: string }, ...number[]] | null, allowNegativeOffset?: boolean, ignoreDestinationZoom?: boolean }): void;
     previousPage(): boolean;
@@ -537,11 +479,7 @@ type Rect = [number, number, number, number];
  */
 type DestArray = [page: number, destType: string, ...params: (number | null)[]];
 type PDFJsDestArray = [pageRef: { num: number, gen: number }, destType: { name: string }, ...params: (number | null)[]];
-type PdfLibDestArray = [pageRef: PDFRef, destType: PDFName, ...params: (PDFNumber | typeof PDFNull)[]];
 
-interface PDFLinkService {
-    goToDestination(dest: string | PDFJsDestArray): Promise<void>;
-}
 
 interface AnnotationElement {
     annotationStorage: AnnotationStorage;
@@ -621,22 +559,18 @@ interface BacklinkView extends FileView {
     pdfManager?: BacklinkPanePDFManager;
 }
 
-type TFileSortOrder = 'alphabetical' | 'alphabeticalReverse' | 'byModifiedTime' | 'byModifiedTimeReverse' | 'byCreatedTime' | 'byCreatedTimeReverse';
 
 interface BacklinkRenderer extends Component {
     collapseAll: boolean;
     extraContext: boolean;
-    sortOrder: TFileSortOrder;
     showSearch: boolean;
     searchQuery: any;
     file: TFile | null;
     backlinkFile: TFile | null;
     backlinkCollapsed: boolean;
-    backlinkQueue: Queue | null;
     unlinkedFile: TFile | null;
     unlinkedCollapsed: boolean;
     unlinkedAliases: string;
-    unlinkedQueue: Queue | null;
     app: App;
     headerDom: NavHeaderDom;
     collapseAllButtonEl: HTMLElement;
@@ -688,7 +622,6 @@ interface SearchResultDom {
     emptyStateEl: HTMLElement;
     showingEmptyState: boolean;
     working: boolean;
-    sortOrder: TFileSortOrder;
     cleared: boolean;
     collapseAll: boolean;
     extraContext: boolean;
@@ -801,30 +734,8 @@ interface VChildren<Owner, Child extends { parent?: Owner }> {
     clear(): void;
 }
 
-interface RunnableInit {
-    onStart?: () => void;
-    onStop?: () => void;
-    onCancel?: () => void;
-}
 
-interface Runnable {
-    running: boolean;
-    cancelled: boolean;
-    onStart: (() => void) | null;
-    onStop: (() => void) | null;
-    onCancel: (() => void) | null;
-    start(): void;
-    stop(): void;
-    cancel(): void;
-    isRunning(): boolean;
-    isCancelled(): boolean;
-}
 
-interface Queue {
-    items: any;
-    promise: Promise<void> | null;
-    runnable: Runnable;
-}
 
 interface AppSetting extends Modal {
     openTab(tab: SettingTab): void;
@@ -833,22 +744,7 @@ interface AppSetting extends Modal {
     pluginTabs: PluginSettingTab[];
 }
 
-interface ThemeManifest {
-    author: string;
-    authorUrl: string;
-    dir: string;
-    minAppVersion: string;
-    name: string;
-    version: string;
-}
 
-interface CustomCss extends Component {
-    app: App;
-    theme: string;
-    themes: Record<string, ThemeManifest>;
-    snippets: string[];
-    enabledSnippets: Set<string>;
-}
 
 // From https://github.com/Fevol/obsidian-typings/blob/b708f5ee3702a8622d16dab5cd0752be544c97a8/obsidian-ex.d.ts#L738
 interface CustomArrayDict<T> {
@@ -870,22 +766,9 @@ interface ViewRegistry extends Events {
     getTypeByExtension(extension: string): string | undefined;
 }
 
-interface Embed extends Component {
-    loadFile(): Promise<void>;
-}
 
 type EmbedCreator = (ctx: EmbedContext, file: TFile, subpath: string) => Embed;
 
-interface EmbedContext {
-    app: App;
-    linktext: string;
-    sourcePath: string;
-    containerEl: HTMLElement;
-    depth: number;
-    displayMode?: boolean;
-    showInline?: boolean;
-    state?: any;
-}
 
 interface EmbedRegistry extends Events {
     embedByExtension: Record<string, EmbedCreator>;
@@ -905,96 +788,12 @@ interface HistoryState {
     eState: any;
 }
 
-interface Draggable {
-    source: string;
-    type: string;
-    icon: IconName;
-    title: string;
-    linktext?: string;
-    sourcePath?: string;
-    file?: TAbstractFile;
-    files?: TAbstractFile[];
-    items?: any[];
-}
 
-type DropEffect = 'none' | 'copy' | 'link' | 'move';
 
-interface DropInfo {
-    action: string;
-    dropEffect: DropEffect;
-    hoverEl?: HTMLElement;
-    hoverClass: string;
-}
 
-type DropEventListener = (evt: DragEvent, draggable: Draggable, dragging: boolean) => DropInfo | undefined;
 
-interface DragManager {
-    app: App;
-    draggable: Draggable | null; // Set if Obsidian handles a drag event. Otherwise, probably we should use workspace.on('editor-drop', ...). See the code of ClipboardManager.handleDrop.
-    ghostEl: HTMLElement | null;
-    actionEl: HTMLElement | null;
-    hoverClass: string;
-    hoverEl: HTMLElement | null;
-    sourceClass: string;
-    sourceEls: HTMLElement[] | null;
-    overlayEl: HTMLElement; // div.workspace-drop-overlay
-    houldHideOverlay: boolean;
-    dragStart: {
-        evt: DragEvent;
-        moved: boolean;
-    } | null;
-    onDragStartGlobal(evt: DragEvent): void; // exceptional case handling
-    onDragOverFirst(): void; // trigger in the capture phase of an dragover event
-    onDragOver(evt: DragEvent): void; // trigger in the bubble phase of an dragover event
-    onDragEnd(): void;
-    /**
-     * 1. Sets this.draggable
-     * 2. Finally calls `evtdataTransfer.setData("text/plain", draggable.title || "-")`
-     */
-    onDragStart(evt: DragEvent, draggable: Draggable): void;
-    /**
-     * Useful API!
-     */
-    handleDrag(el: HTMLElement, dragStartEventListener: (evt: DragEvent) => Draggable | null): void;
-    dragFile(evt: DragEvent, file: TFile, source: string): Draggable;
-    dragFolder(evt: DragEvent, folder: TFolder, source: string): Draggable;
-    dragFiles(evt: DragEvent, files: TAbstractFile[], source: string): Draggable;
-    dragLink(evt: DragEvent, linktext: string, sourcePath: string, title: string, source: string): Draggable;
-    /**
-     * Useful API!
-     */
-    handleDrop(el: HTMLElement, dropEventListener: DropEventListener, arg: unknown): void;
-    setAction(action?: string): void;
-    updateSource(...args: [sourceEls: HTMLElement[], sourceClass: 'is-being-dragged'] | [sourceEls: null, sourceClass: '']): void;
-    updateHover(hoverEl: HTMLElement | null, hoverClass: string): void;
-    showOverlay(doc: Document, rect: { x: number, y: number, width: number, height: number }): void;
-    hideOverlay(): void;
-    removeOverlay(): void;
-}
 
-interface ClipboardManager {
-    app: App;
-    info: MarkdownView | MarkdownFileInfo;
-    getPath(): string;
-    handlePaste(evt: ClipboardEvent): boolean;
-    handleDragOver(evt: DragEvent): void;
-    handleDrop(evt: DragEvent): boolean;
-    handleDropIntoEditor(evt: DragEvent): string | null;
-    handleDataTransfer(dataTransfer: DataTransfer): string | null;
-    insertFiles(files: TFile[]): Promise<void>;
-    saveAttachment(file: TFile, arg1: unknown, arg2: unknown, newLine: boolean): Promise<void>;
-    insertAttachmentEmbed(file: TFile, newLine: boolean): void;
-}
 
-interface RecentFileTracker {
-    getRecentFiles(options: {
-        showMarkdown: boolean;
-        showCanvas: boolean;
-        showNonImageAttachments: boolean;
-        showImages: boolean;
-        maxCount: number;
-    }): string[];
-}
 
 interface CanvasView extends TextFileView {
     canvas: Canvas;
@@ -1039,7 +838,6 @@ interface CanvasNode {
 interface CanvasFileNode extends CanvasNode {
     file: TFile | null;
     subpath: string
-    child: Embed;
     getData(): CanvasFileData;
 }
 
@@ -1058,17 +856,6 @@ interface CanvasGroupNode extends CanvasNode {
     getData(): CanvasGroupData;
 }
 
-interface HotkeyManager {
-    save(): Promise<void>;
-    load(): Promise<void>;
-    getDefaultHotkeys(id: string): Hotkey[] | undefined;
-    addDefaultHotkeys(id: string, hotkeys: Hotkey[]): void;
-    removeDefaultHotkeys(id: string): void;
-    getHotkeys(id: string): Hotkey[] | undefined;
-    setHotkeys(id: string, hotkeys: Hotkey[]): void;
-    removeHotkeys(id: string): void;
-    printHotkeyForCommand(id: string): string;
-}
 
 interface ExcalidrawView extends TextFileView {
     embeddableLeafRefs: Map<string, {
@@ -1083,10 +870,6 @@ declare module 'obsidian' {
         plugins: {
             manifests: Record<string, PluginManifest>;
             plugins: {
-                ['obsidian-hover-editor']?: Plugin & {
-                    activePopovers: (HoverPopover & { toggleMinimized(): void, togglePin(value?: boolean): void })[];
-                    spawnPopover(initiatingEl?: HTMLElement, onShowCallback?: () => unknown): WorkspaceLeaf;
-                };
                 [id: string]: Plugin | undefined;
             }
             enabledPlugins: Set<string>;
@@ -1109,14 +892,11 @@ declare module 'obsidian' {
                 }
             }
         };
-        customCss: CustomCss;
         commands: {
             commands: Record<string, Command>;
             executeCommandById(id: string, lastEvent?: UserEvent): boolean;
             findCommand(id: string): Command | undefined;
         }
-        hotkeyManager: HotkeyManager;
-        dragManager: DragManager;
         viewRegistry: ViewRegistry;
         embedRegistry: EmbedRegistry;
         openWithDefaultApp(path: string): Promise<void>;
@@ -1131,11 +911,6 @@ declare module 'obsidian' {
         saveLocalStorage(key: string, value?: any): void;
     }
 
-    interface FileManager {
-        // getNewFileParent(sourcePath: string, newFilePath?: string): TFolder;
-        createNewMarkdownFile(folder: TFolder, name: string, data?: string): Promise<TFile>;
-        createNewFile(folder: TFolder, name: string, extension: string, data?: string): Promise<TFile>;
-    }
 
     interface PluginSettingTab {
         id: string;
@@ -1149,7 +924,6 @@ declare module 'obsidian' {
 
     interface Workspace {
         floatingSplit: WorkspaceFloating;
-        recentFileTracker: RecentFileTracker;
         hoverLinkSources: Record<string, HoverLinkSource>
         getActiveFileView(): FileView | null;
         trigger(name: string, ...data: any[]): void;
@@ -1174,7 +948,6 @@ declare module 'obsidian' {
         highlight(): void;
         unhighlight(): void;
         isVisible(): boolean;
-        handleDrop: DropEventListener;
         getHistoryState(): HistoryState,
         recordHistory(historyState: HistoryState): void;
     }
@@ -1239,17 +1012,10 @@ declare module 'obsidian' {
     }
 
     interface MarkdownView {
-        editMode: MarkdownEditView;
         backlinks?: BacklinkRenderer;
     }
 
-    interface MarkdownEditView {
-        clipboardManager: ClipboardManager;
-    }
 
-    interface ItemView {
-        handleDrop: DropEventListener;
-    }
 
     interface Vault {
         getConfig(name: string): any;
@@ -1283,10 +1049,6 @@ declare module 'obsidian' {
         transition(): void;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    interface AbstractTextComponent<T> {
-        changeCallback?: (value: string) => any;
-    }
 
     interface SearchComponent {
         containerEl: HTMLElement;

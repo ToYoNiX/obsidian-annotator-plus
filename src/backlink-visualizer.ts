@@ -4,7 +4,7 @@ import PDFPlus from 'main';
 import { PDFPlusComponent } from 'lib/component';
 import { PDFBacklinkCache, PDFBacklinkIndex, PDFPageBacklinkIndex } from 'lib/pdf-backlink-index';
 import { PDFPageView, PDFViewerChild, Rect } from 'typings';
-import { MultiValuedMap, getTextLayerInfo, isCanvas, isEmbed, isHoverPopover, isMouseEventExternal, isNonEmbedLike } from 'utils';
+import { MultiValuedMap, getTextLayerInfo, isCanvas, isMouseEventExternal, isNonEmbedLike } from 'utils';
 import { onBacklinkVisualizerContextMenu } from 'context-menu';
 import { BidirectionalMultiValuedMap } from 'utils';
 import { MergedRect } from 'lib/highlights/geometry';
@@ -136,37 +136,33 @@ export class BacklinkDomManager extends PDFPlusComponent {
         });
 
         this.registerDomEventForCache(cache, el, 'dblclick', (event) => {
-            if (this.plugin.settings.doubleClickHighlightToOpenBacklink) {
-                const paneType = Keymap.isModEvent(event);
-                this.lib.workspace.openMarkdownLinkFromPDF(cache.sourcePath, this.file.path, paneType, pos ? { pos } : undefined);
-            }
+            const paneType = Keymap.isModEvent(event);
+            this.lib.workspace.openMarkdownLinkFromPDF(cache.sourcePath, this.file.path, paneType, pos ? { pos } : undefined);
         });
     }
 
     hookBacklinkViewEventHandlers(el: HTMLElement, cache: PDFBacklinkCache) {
         this.registerDomEventForCache(cache, el, 'mouseover', (event) => {
             // highlight the corresponding item in backlink pane
-            if (this.plugin.settings.highlightBacklinksPane) {
-                this.lib.workspace.iterateBacklinkViews((view) => {
-                    if (this.file !== view.file) return;
-                    if (!view.containerEl.isShown()) return;
-                    if (!view.pdfManager) return;
+            this.lib.workspace.iterateBacklinkViews((view) => {
+                if (this.file !== view.file) return;
+                if (!view.containerEl.isShown()) return;
+                if (!view.pdfManager) return;
 
-                    const backlinkItemEl = view.pdfManager.findBacklinkItemEl(cache);
-                    if (backlinkItemEl) {
-                        backlinkItemEl.addClass('hovered-backlink');
+                const backlinkItemEl = view.pdfManager.findBacklinkItemEl(cache);
+                if (backlinkItemEl) {
+                    backlinkItemEl.addClass('hovered-backlink');
 
-                        // clear highlights in backlink pane
-                        const listener = (event: MouseEvent) => {
-                            if (isMouseEventExternal(event, backlinkItemEl)) {
-                                backlinkItemEl.removeClass('hovered-backlink');
-                                el.removeEventListener('mouseout', listener);
-                            }
-                        };
-                        el.addEventListener('mouseout', listener);
-                    }
-                });
-            }
+                    // clear highlights in backlink pane
+                    const listener = (event: MouseEvent) => {
+                        if (isMouseEventExternal(event, backlinkItemEl)) {
+                            backlinkItemEl.removeClass('hovered-backlink');
+                            el.removeEventListener('mouseout', listener);
+                        }
+                    };
+                    el.addEventListener('mouseout', listener);
+                }
+            });
         });
     }
 
@@ -341,13 +337,7 @@ export class PDFViewerBacklinkVisualizer extends PDFBacklinkVisualizer implement
 
     shouldVisualizeBacklinks(): boolean {
         const viewer = this.child.pdfViewer;
-        return this.settings.highlightBacklinks
-            && (
-                isNonEmbedLike(viewer)
-                || (this.settings.highlightBacklinksInCanvas && isCanvas(viewer))
-                || (this.settings.highlightBacklinksInHoverPopover && isHoverPopover(viewer))
-                || (this.settings.highlightBacklinksInEmbed && isEmbed(viewer))
-            );
+        return isNonEmbedLike(viewer) || isCanvas(viewer);
     }
 
     visualize() {
@@ -402,11 +392,6 @@ export class PDFViewerBacklinkVisualizer extends PDFBacklinkVisualizer implement
     }
 
     processSelection(pageNumber: number, id: string, caches: Set<PDFBacklinkCache>) {
-        if (this.settings.highlightColorSpecifiedOnly) {
-            caches = new Set(Array.from(caches).filter((cache) => cache.getColor()));
-            if (!caches.size) return;
-        }
-
         super.processSelection(pageNumber, id, caches);
 
         const pageView = this.child.getPage(pageNumber);
@@ -440,16 +425,6 @@ export class PDFViewerBacklinkVisualizer extends PDFBacklinkVisualizer implement
                 cacheToDoms.addValue(cache, rectEl);
             }
         }
-
-        if (this.settings.showBacklinkIconForSelection) {
-            const lastRect = rects.last()?.rect;
-            if (lastRect) {
-                const iconEl = this.showIcon(lastRect[2], lastRect[3], pageView);
-                for (const cache of caches) {
-                    cacheToDoms.addValue(cache, iconEl);
-                }
-            }
-        }
     }
 
     processAnnotation(pageNumber: number, id: string, caches: Set<PDFBacklinkCache>) {
@@ -462,23 +437,9 @@ export class PDFViewerBacklinkVisualizer extends PDFBacklinkVisualizer implement
         if (!annot) return;
         annot.container.addClasses(['pdf-plus-backlink', 'pdf-plus-backlink-annotation']);
 
-        const [, , right, top] = annot.data.rect;
-        let iconEl: HTMLElement | undefined;
-        if (this.settings.showBacklinkIconForAnnotation) {
-            iconEl = this.showIcon(right, top, pageView);
-        }
-
-        let rectEl: HTMLElement | undefined;
-        if (this.settings.showBoundingRectForBacklinkedAnnot) {
-            rectEl = this.lib.highlight.viewer.placeRectInPage(annot.data.rect, pageView);
-            rectEl.addClass('pdf-plus-annotation-bounding-rect');
-        }
-
         const cacheToDoms = this.domManager.getCacheToDomsMap(pageNumber);
         for (const cache of caches) {
             cacheToDoms.addValue(cache, annot.container);
-            if (iconEl) cacheToDoms.addValue(cache, iconEl);
-            if (rectEl) cacheToDoms.addValue(cache, rectEl);
 
             const [r, g, b] = annot.data.color;
             cache.setColor({ rgb: { r, g, b } });
@@ -488,30 +449,26 @@ export class PDFViewerBacklinkVisualizer extends PDFBacklinkVisualizer implement
     processXYZ(pageNumber: number, id: string, caches: Set<PDFBacklinkCache>) {
         super.processXYZ(pageNumber, id, caches);
 
-        if (this.settings.showBacklinkIconForOffset) {
-            const pageView = this.child.getPage(pageNumber);
-            const { left, top } = PDFPageBacklinkIndex.XYZIdToParams(id);
-            const iconEl = this.showIcon(left, top, pageView, 'left');
+        const pageView = this.child.getPage(pageNumber);
+        const { left, top } = PDFPageBacklinkIndex.XYZIdToParams(id);
+        const iconEl = this.showIcon(left, top, pageView, 'left');
 
-            const cacheToDoms = this.domManager.getCacheToDomsMap(pageNumber);
-            for (const cache of caches) {
-                cacheToDoms.addValue(cache, iconEl);
-            }
+        const cacheToDoms = this.domManager.getCacheToDomsMap(pageNumber);
+        for (const cache of caches) {
+            cacheToDoms.addValue(cache, iconEl);
         }
     }
 
     processFitBH(pageNumber: number, id: string, caches: Set<PDFBacklinkCache>) {
         super.processFitBH(pageNumber, id, caches);
 
-        if (this.settings.showBacklinkIconForOffset) {
-            const pageView = this.child.getPage(pageNumber);
-            const { top } = PDFPageBacklinkIndex.FitBHIdToParams(id);
-            const iconEl = this.showIcon(0, top, pageView);
+        const pageView = this.child.getPage(pageNumber);
+        const { top } = PDFPageBacklinkIndex.FitBHIdToParams(id);
+        const iconEl = this.showIcon(0, top, pageView);
 
-            const cacheToDoms = this.domManager.getCacheToDomsMap(pageNumber);
-            for (const cache of caches) {
-                cacheToDoms.addValue(cache, iconEl);
-            }
+        const cacheToDoms = this.domManager.getCacheToDomsMap(pageNumber);
+        for (const cache of caches) {
+            cacheToDoms.addValue(cache, iconEl);
         }
     }
 
@@ -533,18 +490,11 @@ export class PDFViewerBacklinkVisualizer extends PDFBacklinkVisualizer implement
         for (const cache of caches) {
             cacheToDoms.addValue(cache, rectEl);
         }
-
-        if (this.settings.showBacklinkIconForRect) {
-            const iconEl = this.showIcon(right, top, pageView);
-            for (const cache of caches) {
-                cacheToDoms.addValue(cache, iconEl);
-            }
-        }
     }
 
     showIcon(x: number, y: number, pageView: PDFPageView, side: 'left' | 'right' = 'right') {
         // @ts-ignore
-        const iconSize = Math.min(pageView.viewport.rawDims.pageWidth, pageView.viewport.rawDims.pageWidth) * this.settings.backlinkIconSize / 2000;
+        const iconSize = Math.min(pageView.viewport.rawDims.pageWidth, pageView.viewport.rawDims.pageWidth) / 40;
         const rectRight: Rect = [x, y - iconSize, x + iconSize, y];
         const rectLeft: Rect = [x - iconSize, y - iconSize, x, y];
         // @ts-ignore

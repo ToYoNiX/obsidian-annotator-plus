@@ -1,4 +1,4 @@
-import { App, Component, EditableFileView, FileView, MarkdownView, TFile, TextFileView, View, requestUrl } from 'obsidian';
+import { App, Component, EditableFileView, FileView, MarkdownView, TFile, TextFileView, View } from 'obsidian';
 import { PDFDocumentProxy } from 'pdfjs-dist';
 
 import PDFPlus from 'main';
@@ -7,13 +7,10 @@ import { copyLinkLib } from './copy-link';
 import { AnnotateLib } from './annotate';
 import { HighlightLib } from './highlights';
 import { WorkspaceLib } from './workspace-lib';
-import { encodeLinktext, isVersionNewerThan, toSingleLine } from 'utils';
+import { encodeLinktext, toSingleLine, walkDescendantComponents } from 'utils';
 import { PDFPlusCommands } from './commands';
 import { PDFLinkUpdater } from './link-updater';
-import { NameTree } from './name-or-number-trees';
-import { PDFNamedDestinations } from './destinations';
 import { AnnotationElement, CanvasView, DestArray, EventBus, ObsidianViewer, PDFPageView, PDFView, PDFViewExtraState, PDFViewerChild, PDFJsDestArray, PDFViewer, PDFEmbed, PDFViewState, PDFFindBar, PDFSearchSettings, PDFJsEventMap, BacklinkView, ExcalidrawView } from 'typings';
-import * as utils from 'utils';
 
 
 export class PDFPlusLib {
@@ -28,12 +25,6 @@ export class PDFPlusLib {
     workspace: WorkspaceLib;
     linkUpdater: PDFLinkUpdater;
 
-    utils = utils;
-
-
-    /** PDF-LIB helper classes */
-    NameTree = NameTree;
-    PDFNamedDestinations = PDFNamedDestinations;
 
     constructor(plugin: PDFPlus) {
         this.app = plugin.app;
@@ -379,7 +370,7 @@ export class PDFPlusLib {
         // We have to recurse through all descendants in order to capture PDF embeds
         // in an embedded markdown file inside another markdown file, or those embedded in
         // a canvas text node, etc.
-        utils.walkDescendantComponents(component, (child) => {
+        walkDescendantComponents(component, (child) => {
             if (firstOnly && embeds.length) return false;
 
             if (this.isPDFEmbed(child)) {
@@ -579,133 +570,6 @@ export class PDFPlusLib {
 
     /** Process (possibly) multiline strings cleverly to convert it into a single line string. */
     toSingleLine(str: string): string {
-        return toSingleLine(str, this.plugin.settings.removeWhitespaceBetweenCJChars);
-    }
-
-    async checkForUpdates(options?: {
-        /** Update only if a new version was released more than or equal to this many hours ago. */
-        minHoursSinceRelease?: number;
-        /** Override the current version defined in the manifest for debugging purposes. */
-        currentVersion?: string;
-    }): Promise<{
-        success: boolean;
-        shouldUpdate: boolean;
-        detail: string;
-    }> {
-        const { result: response, error: requestError } = await tryCatchAsync(requestUrl({
-            url: 'https://api.github.com/repos/ToYoNiX/obsidian-annotator-plus/releases?per_page=10&page=1',
-            headers: {
-                accept: 'application/vnd.github+json',
-                'X-GitHub-Api-Version': '2022-11-28',
-            }
-        }));
-        if (requestError || response.status !== 200) {
-            if (requestError) {
-                console.error(requestError);
-            }
-            return {
-                success: false,
-                shouldUpdate: false,
-                detail: 'Failed to connect to GitHub to check for updates.',
-            };
-        }
-
-        const { result: releases, error: jsonError } = tryCatchSync(() => response.json as Array<{
-            tag_name: string;
-            prerelease: boolean;
-            draft: boolean;
-            published_at: string;
-            body: string;
-        }>);
-        if (jsonError) {
-            console.error(jsonError);
-            return {
-                success: false,
-                shouldUpdate: false,
-                detail: 'Failed to parse JSON releases from GitHub.',
-            };
-        }
-        if (!Array.isArray(releases) || releases.length === 0) {
-            return {
-                success: false,
-                shouldUpdate: false,
-                detail: 'No releases found on GitHub.',
-            };
-        }
-
-        releases.sort((a, b) => {
-            return new Date(b.published_at).getTime() - new Date(a.published_at).getTime();
-        });
-
-        const currentVersion = options?.currentVersion ?? this.plugin.manifest.version;
-
-        const newerReleases = releases.filter((release) => {
-            return !release.prerelease && !release.draft && isVersionNewerThan(release.tag_name, currentVersion);
-        });
-        if (newerReleases.length === 0) {
-            return {
-                success: true,
-                shouldUpdate: false,
-                detail: 'Already up-to-date.',
-            };
-        }
-
-        // If there is a new release whose release note starts with `<!-- important -->`,
-        // we should update no matter how new it is.
-        const requiresImmediateUpdate = newerReleases.some((release) => {
-            const firstLineOfLatestReleaseNote = release.body.split('\n')[0];
-            return /^\s*<!--\s*important\s*-->\s*$/.test(firstLineOfLatestReleaseNote);
-        });
-        if (requiresImmediateUpdate) {
-            return {
-                success: true,
-                shouldUpdate: true,
-                detail: 'There is a newer version that should be updated to immediately.',
-            };
-        }
-
-        // Otherwise, we should update if the new release is more than `minHoursSinceRelease` hours old.
-        const nextRelease = newerReleases.last()!;
-        const hoursSinceNextRelease = (new Date().getTime() - new Date(nextRelease.published_at).getTime()) / (1000 * 60 * 60);
-        const minHoursSinceRelease = options?.minHoursSinceRelease ?? 24;
-        if (hoursSinceNextRelease < minHoursSinceRelease) {
-            return {
-                success: true,
-                shouldUpdate: false,
-                detail: `There is a newer version, but it was released less than ${minHoursSinceRelease} hours ago.`,
-            };
-        }
-
-        return {
-            success: true,
-            shouldUpdate: true,
-            detail: `There is a newer version released ${hoursSinceNextRelease.toFixed(1)} hours ago.`,
-        };
-    }
-}
-
-type TaskResult<T, E = Error> = {
-    result: T;
-    error: null;
-} | {
-    result: null;
-    error: E;
-};
-
-function tryCatchSync<T, E = Error>(task: () => T): TaskResult<T, E> {
-    try {
-        const result = task();
-        return { result, error: null };
-    } catch (error) {
-        return { result: null, error: error as E };
-    }
-}
-
-async function tryCatchAsync<T, E = Error>(task: Promise<T>): Promise<TaskResult<T, E>> {
-    try {
-        const result = await task;
-        return { result, error: null };
-    } catch (error) {
-        return { result: null, error: error as E };
+        return toSingleLine(str);
     }
 }

@@ -171,8 +171,7 @@ export class AnnotateLib extends PDFPlusLibSubmodule {
 
     private getBlock(source: AnnotationSource, sourcePath?: string) {
         const { child, file, page, subpath, text, colorName } = source;
-        const displayTextFormat = this.settings.displayTextFormats[this.settings.defaultDisplayTextFormatIndex]?.template;
-        return this.lib.copyLink.getTextToCopy(child, this.settings.annotationTemplate, displayTextFormat, file, page, subpath, text, colorName, sourcePath);
+        return this.lib.copyLink.getTextToCopy(child, this.settings.annotationTemplate, file, page, subpath, text, colorName, sourcePath);
     }
 
     /** Adds an annotation block to every target note. If there is none, copies the block to the clipboard instead. */

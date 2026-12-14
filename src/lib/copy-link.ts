@@ -1,4 +1,5 @@
 import { Notice, TFile } from 'obsidian';
+import { DISPLAY_TEXT_FORMAT } from 'settings';
 
 import { PDFPlusLibSubmodule } from './submodule';
 import { PDFPlusTemplateProcessor } from 'template';
@@ -6,8 +7,8 @@ import { encodeLinktext, getOffsetInTextLayerNode, getTextLayerNode, paramsToSub
 import { PDFViewerChild } from 'typings';
 
 
+/** Reads the text selection in a PDF and builds the template variables of an annotation. */
 export class copyLinkLib extends PDFPlusLibSubmodule {
-    statusDurationMs = 2000;
 
     getPageAndTextRangeFromSelection(selection?: Selection | null): { page: number, selection?: { beginIndex: number, beginOffset: number, endIndex: number, endOffset: number } } | null {
         selection = selection ?? activeWindow.getSelection();
@@ -87,14 +88,14 @@ export class copyLinkLib extends PDFPlusLibSubmodule {
         };
     }
 
-    getLinkTemplateVariables(child: PDFViewerChild, displayTextFormat: string | undefined, file: TFile, subpath: string, page: number, text: string, comment: string, sourcePath?: string) {
+    getLinkTemplateVariables(child: PDFViewerChild, file: TFile, subpath: string, page: number, text: string, comment: string, sourcePath?: string) {
         sourcePath = sourcePath ?? '';
         const link = this.app.fileManager.generateMarkdownLink(file, sourcePath, subpath).slice(1);
         let linktext = this.app.metadataCache.fileToLinktext(file, sourcePath) + subpath;
         if (this.app.vault.getConfig('useMarkdownLinks')) {
             linktext = encodeLinktext(linktext);
         }
-        const display = this.getDisplayText(child, displayTextFormat, file, page, text, comment);
+        const display = this.getDisplayText(child, file, page, text, comment);
         // https://github.com/obsidianmd/obsidian-api/issues/154
         // const linkWithDisplay = app.fileManager.generateMarkdownLink(file, sourcePath, subpath, display).slice(1);
         const linkWithDisplay = this.lib.generateMarkdownLink(file, sourcePath, subpath, display || undefined).slice(1);
@@ -114,11 +115,8 @@ export class copyLinkLib extends PDFPlusLibSubmodule {
         };
     }
 
-    getDisplayText(child: PDFViewerChild, displayTextFormat: string | undefined, file: TFile, page: number, text: string, comment?: string) {
-        if (!displayTextFormat) {
-            displayTextFormat = this.settings.displayTextFormats[this.settings.defaultDisplayTextFormatIndex].template;
-        }
-
+    /** The display text of a link, e.g. "Book, p.12". */
+    getDisplayText(child: PDFViewerChild, file: TFile, page: number, text: string, comment?: string) {
         try {
             return new PDFPlusTemplateProcessor(this.plugin, {
                 file,
@@ -127,7 +125,7 @@ export class copyLinkLib extends PDFPlusLibSubmodule {
                 pageLabel: child.getPage(page).pageLabel ?? ('' + page),
                 text,
                 comment: comment ?? '',
-            }).evalTemplate(displayTextFormat)
+            }).evalTemplate(DISPLAY_TEXT_FORMAT)
                 .trim();
         } catch (err) {
             console.error(err);
@@ -138,7 +136,6 @@ export class copyLinkLib extends PDFPlusLibSubmodule {
     /**
      * @param child 
      * @param template 
-     * @param displayTextFormat 
      * @param file 
      * @param page 
      * @param subpath 
@@ -155,7 +152,7 @@ export class copyLinkLib extends PDFPlusLibSubmodule {
      * (See also: https://github.com/RyotaUshio/obsidian-pdf-plus/issues/260)
      * @returns 
      */
-    getTextToCopy(child: PDFViewerChild, template: string, displayTextFormat: string | undefined, file: TFile, page: number, subpath: string, text: string, colorName: string, sourcePath?: string, comment?: string) {
+    getTextToCopy(child: PDFViewerChild, template: string, file: TFile, page: number, subpath: string, text: string, colorName: string, sourcePath?: string, comment?: string) {
         const pageView = child.getPage(page);
 
         // need refactor
@@ -174,8 +171,8 @@ export class copyLinkLib extends PDFPlusLibSubmodule {
             text,
             comment,
             colorName,
-            calloutType: this.settings.calloutType,
-            ...this.lib.copyLink.getLinkTemplateVariables(child, displayTextFormat, file, subpath, page, text, comment, sourcePath)
+            calloutType: 'PDF',
+            ...this.getLinkTemplateVariables(child, file, subpath, page, text, comment, sourcePath)
         });
 
         const evaluated = processor.evalTemplate(template);

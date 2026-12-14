@@ -141,14 +141,12 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
                         await this.lib.workspace.revealLeaf(leaf);
                         continue;
                     }
-                    await this.lib.workspace.getLeaf(this.settings.howToOpenAutoFocusTargetIfNotOpened === 'hover-editor' ? 'right' : this.settings.howToOpenAutoFocusTargetIfNotOpened).openFile(note, { active: false });
+                    await this.lib.workspace.getLeafOnTheRight().openFile(note, { active: false });
                 }
             })();
         }
         return true;
     }
-
-    // TODO: A better, more concise function name 😅
 
     showOutline(checking: boolean) {
         const pdfViewer = this.lib.getObsidianViewer(true);
@@ -161,27 +159,14 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
             if (sidebar) {
                 if (!sidebar.haveOutline) return false;
                 if (sidebar.isOpen && sidebar.active === 2) {
-                    if (this.settings.closeSidebarWithShowCommandIfExist) {
-                        if (!checking) sidebar.close();
-                        return true;
-                    }
-                    return false;
+                    if (!checking) sidebar.close();
+                    return true;
                 }
                 if (!checking) {
                     sidebar.switchView(SidebarView.OUTLINE, true);
                 }
                 return true;
             }
-        }
-
-        if (this.settings.executeBuiltinCommandForOutline) {
-            if (!this.app.internalPlugins.plugins['outline'].enabled) {
-                return false;
-            }
-            if (!checking) {
-                this.app.commands.executeCommandById('outline:open');
-            }
-            return true;
         }
 
         return false;
@@ -191,11 +176,8 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
         const sidebar = this.lib.getObsidianViewer(true)?.pdfSidebar;
         if (!sidebar) return false;
         if (sidebar.isOpen && sidebar.active === 1) {
-            if (this.settings.closeSidebarWithShowCommandIfExist) {
-                if (!checking) sidebar.close();
-                return true;
-            }
-            return false;
+            if (!checking) sidebar.close();
+            return true;
         }
         if (!checking) {
             sidebar.switchView(SidebarView.THUMBS, true);
@@ -235,26 +217,9 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
 
         const el = pdfViewer.dom?.containerEl;
         if (!pdfViewer.isEmbed || (el && el.contains(el.doc.activeElement))) {
-            if (pdfViewer) {
-                if (!checking) {
-                    zoomIn ? pdfViewer.zoomIn() : pdfViewer.zoomOut();
-                }
-                return true;
+            if (!checking) {
+                zoomIn ? pdfViewer.zoomIn() : pdfViewer.zoomOut();
             }
-        }
-
-        if (this.settings.executeFontSizeAdjusterCommand) {
-            const id = zoomIn ? 'font-size:increment-font-size' : 'font-size:decrement-font-size';
-            if (this.app.commands.findCommand(id)) {
-                if (!checking) this.app.commands.executeCommandById(id);
-                return true;
-            }
-        }
-
-        if (this.settings.executeBuiltinCommandForZoom) {
-            const id = zoomIn ? 'window:zoom-in' : 'window:zoom-out';
-            if (!this.app.commands.findCommand(id)) return false;
-            if (!checking) this.app.commands.executeCommandById(id);
             return true;
         }
 

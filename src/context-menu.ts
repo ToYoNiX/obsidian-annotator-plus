@@ -1,4 +1,5 @@
 import { Menu, Platform } from 'obsidian';
+import { COLORS } from 'settings';
 
 import PDFPlus from 'main';
 import { PDFViewerChild } from 'typings';
@@ -172,7 +173,7 @@ export class PDFPlusContextMenu extends PDFPlusMenu {
                     .setTitle('Copy text')
                     .setIcon('lucide-copy')
                     .onClick(() => {
-                        navigator.clipboard.writeText(this.settings.copyAsSingleLine ? selectedText : (selectionObj?.toString() ?? ''));
+                        navigator.clipboard.writeText(selectedText);
                     });
             });
         }
@@ -211,7 +212,7 @@ export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDF
     if (evt.defaultPrevented) return;
     if (activeWindow.getSelection()?.toString()) return;
 
-    const { lib, settings, child } = visualizer;
+    const { lib, child } = visualizer;
 
     if (cache.page) {
         const pageView = child.getPage(cache.page);
@@ -235,7 +236,7 @@ export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDF
         });
     }
 
-    for (const colorName of Object.keys(settings.colors)) {
+    for (const colorName of Object.keys(COLORS)) {
         if (colorName.toLowerCase() !== oldColorName?.toLowerCase()) {
             menu.addItem((item) => {
                 item.setSection('color')

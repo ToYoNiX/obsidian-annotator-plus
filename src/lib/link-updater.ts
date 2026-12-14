@@ -75,10 +75,10 @@ export class PDFLinkUpdater extends PDFPlusLibSubmodule {
                         const lineNumber = section.position.start.line;
                         const line = lines[lineNumber];
                         const pdfPlusCalloutPattern = new RegExp(
-                            `> *\\[\\! *${this.settings.calloutType} *(\\|(.*?))?\\]`,
+                            `> *\\[\\! *PDF *(\\|(.*?))?\\]`,
                             'i'
                         );
-                        lines[lineNumber] = line.replace(pdfPlusCalloutPattern, `> [!${this.settings.calloutType}${newColor ? `|${newColor.type === 'name' ? newColor.name.toLowerCase() : `${newColor.rgb.r},${newColor.rgb.g},${newColor.rgb.b}`}` : ''}]`);
+                        lines[lineNumber] = line.replace(pdfPlusCalloutPattern, `> [!PDF${newColor ? `|${newColor.type === 'name' ? newColor.name.toLowerCase() : `${newColor.rgb.r},${newColor.rgb.g},${newColor.rgb.b}`}` : ''}]`);
                         data = lines.join('\n');
                     }
                 }

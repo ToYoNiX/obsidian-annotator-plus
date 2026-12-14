@@ -3,21 +3,8 @@
 }
 
 /* When hovering over a highlighted text in PDF viewer, highlight the corresponding item in backlink pane */
-.backlink-pane .search-result-file-match.hovered-backlink,
-.backlink-pane .search-result-file-matches:has(.better-search-views-tree) .better-search-views-file-match.hovered-backlink:not(:hover) {
+.backlink-pane .search-result-file-match.hovered-backlink {
     background-color: var(--text-selection);
-}
-
-.setting-item.no-border {
-    border-top: none;
-}
-
-.setting-item-control input.error {
-    border-color: var(--background-modifier-error);
-}
-
-.setting-item-description.error {
-    color: var(--background-modifier-error);
 }
 
 .is-mobile,
@@ -128,36 +115,11 @@
     opacity: 0.2;
 }
 
-body:not(.pdf-plus-backlink-selection-underline) .pdf-plus-backlink-highlight-layer .pdf-plus-backlink.pdf-plus-backlink-selection {
+.pdf-plus-backlink-highlight-layer .pdf-plus-backlink.pdf-plus-backlink-selection {
     background-color: rgb(from var(--pdf-plus-color) r g b / var(--pdf-plus-highlight-opacity, 0.2));
     padding: var(--pdf-plus-highlight-padding-vertical-em, var(--pdf-plus-highlight-padding-default-em)) var(--pdf-plus-highlight-padding-horizontal-em, var(--pdf-plus-highlight-padding-default-em));
     margin: calc(var(--pdf-plus-highlight-padding-vertical-em, var(--pdf-plus-highlight-padding-default-em)) * -1) calc(var(--pdf-plus-highlight-padding-horizontal-em, var(--pdf-plus-highlight-padding-default-em)) * -1);
     border-radius: var(--pdf-plus-highlight-border-radius, 0.1em);
-}
-
-body.pdf-plus-backlink-selection-underline {
-    .pdf-plus-backlink-highlight-layer .pdf-plus-backlink.pdf-plus-backlink-selection {
-        padding: 0;
-        margin: 0;
-        opacity: 1.0;
-        border-radius: 0;
-    }
-
-    .pdf-plus-backlink-highlight-layer[data-main-rotation="0"] .pdf-plus-backlink.pdf-plus-backlink-selection {
-        border-bottom: 0.1em solid var(--pdf-plus-color);
-    }
-
-    .pdf-plus-backlink-highlight-layer[data-main-rotation="90"] .pdf-plus-backlink.pdf-plus-backlink-selection {
-        border-right: 0.1em solid var(--pdf-plus-color);
-    }
-
-    .pdf-plus-backlink-highlight-layer[data-main-rotation="180"] .pdf-plus-backlink.pdf-plus-backlink-selection {
-        border-top: 0.1em solid var(--pdf-plus-color);
-    }
-
-    .pdf-plus-backlink-highlight-layer[data-main-rotation="270"] .pdf-plus-backlink.pdf-plus-backlink-selection {
-        border-left: 0.1em solid var(--pdf-plus-color);
-    }
 }
 
 .pdf-plus-backlink-highlight-layer .pdf-plus-backlink.pdf-plus-backlink-fit-r {

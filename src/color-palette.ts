@@ -1,4 +1,5 @@
 import { setTooltip } from 'obsidian';
+import { COLORS } from 'settings';
 
 import PDFPlus from 'main';
 import { isHexString } from 'utils';
@@ -45,14 +46,14 @@ export class ColorPalette extends PDFPlusComponent {
             ColorPalette.elInstanceMap.get(el)?.unload();
         });
 
-        if (!this.plugin.settings.colorPaletteInEmbedToolbar && this.toolbarLeftEl.closest('.pdf-embed')) return;
+        if (this.toolbarLeftEl.closest('.pdf-embed')) return;
 
         this.spacerEl = this.toolbarLeftEl.createDiv('pdf-toolbar-spacer');
         this.paletteEl = this.toolbarLeftEl.createDiv(ColorPalette.CLS);
         ColorPalette.elInstanceMap.set(this.paletteEl, this);
 
         // Annotator Plus: the toolbar only picks the color that "Annotate" uses
-        for (const [name, color] of Object.entries(this.plugin.settings.colors)) {
+        for (const [name, color] of Object.entries(COLORS)) {
             this.addItem(this.paletteEl, name, color);
         }
         this.setActiveItem(this.plugin.getDefaultAnnotationColor());
@@ -109,7 +110,7 @@ export class ColorPalette extends PDFPlusComponent {
     }
 
     setStatus(text: string, durationMs: number) {
-        if (this.plugin.settings.showStatusInToolbar && this.statusEl) {
+        if (this.statusEl) {
             this.statusEl.setText(text);
             if (durationMs > 0) {
                 setTimeout(() => {
@@ -136,10 +137,6 @@ export class ColorPalette extends PDFPlusComponent {
 
     syncTo(palette: ColorPalette) {
         const state: Partial<ColorPaletteState> = palette.getState();
-
-        if (!this.plugin.settings.syncColorPaletteItem) {
-            delete state.selectedColorName;
-        }
 
         this.setState(state);
     }
