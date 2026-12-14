@@ -6,7 +6,6 @@ import { ObsidianViewer, OldTextLayerBuilder, PDFPageView, Rect, TextContentItem
 export * from './color';
 export * from './suggest';
 export * from './maps';
-export * from './html-canvas';
 export * from './events';
 export * from './typescript';
 

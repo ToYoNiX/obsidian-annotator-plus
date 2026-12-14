@@ -1,6 +1,6 @@
-import { App, Component, EditableFileView, FileView, MarkdownView, Notice, Platform, TFile, TextFileView, View, base64ToArrayBuffer, normalizePath, parseLinktext, requestUrl } from 'obsidian';
+import { App, Component, EditableFileView, FileView, MarkdownView, Notice, TFile, TextFileView, View, normalizePath, parseLinktext, requestUrl } from 'obsidian';
 import { CanvasFileData } from 'obsidian/canvas';
-import { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import { PDFDocumentProxy } from 'pdfjs-dist';
 import { EncryptedPDFError, PDFArray, PDFDocument, PDFName, PDFNumber, PDFRef } from '@cantoo/pdf-lib';
 
 import PDFPlus from 'main';
@@ -9,31 +9,14 @@ import { copyLinkLib } from './copy-link';
 import { AnnotateLib } from './annotate';
 import { HighlightLib } from './highlights';
 import { WorkspaceLib } from './workspace-lib';
-import { cropCanvas, encodeLinktext, isVersionNewerThan, parsePDFSubpath, removeExtension, rotateCanvas, toSingleLine, isTargetNode } from 'utils';
+import { encodeLinktext, isVersionNewerThan, parsePDFSubpath, removeExtension, toSingleLine, isTargetNode } from 'utils';
 import { PDFPlusCommands } from './commands';
 import { PDFLinkUpdater } from './link-updater';
 import { NameTree } from './name-or-number-trees';
 import { PDFNamedDestinations } from './destinations';
-import { AnnotationElement, CanvasFileNode, CanvasNode, CanvasView, DestArray, EventBus, ObsidianViewer, PDFPageView, PDFView, PDFViewExtraState, PDFViewerChild, PDFJsDestArray, PDFViewer, PDFEmbed, PDFViewState, Rect, TextContentItem, PDFFindBar, PDFSearchSettings, PDFJsEventMap, BacklinkView, ExcalidrawView } from 'typings';
-import { PDFCroppedEmbed } from '../pdf-cropped-embed';
+import { AnnotationElement, CanvasFileNode, CanvasNode, CanvasView, DestArray, EventBus, ObsidianViewer, PDFPageView, PDFView, PDFViewExtraState, PDFViewerChild, PDFJsDestArray, PDFViewer, PDFEmbed, PDFViewState, TextContentItem, PDFFindBar, PDFSearchSettings, PDFJsEventMap, BacklinkView, ExcalidrawView } from 'typings';
 import { PDFBacklinkIndex } from './pdf-backlink-index';
 import * as utils from 'utils';
-import { RenderParameters } from 'pdfjs-dist/types/src/display/api';
-
-
-type OptionalRenderParameters = Omit<RenderParameters, 'canvas' | 'canvasContext' | 'viewport' | 'transform'>
-    & {
-        // Added by Obsidian in their customized PDF.js
-        invert?: boolean;
-    };
-
-interface PDFPageToImageOptions {
-    type?: string;
-    encoderOptions?: number;
-    resolution?: number;
-    cropRect?: Rect;
-    renderParams?: OptionalRenderParameters;
-}
 
 
 export class PDFPlusLib {
@@ -50,7 +33,6 @@ export class PDFPlusLib {
 
     utils = utils;
 
-    PDFCroppedEmbed = PDFCroppedEmbed;
 
     /** PDF-LIB helper classes */
     NameTree = NameTree;
@@ -817,8 +799,7 @@ export class PDFPlusLib {
             && embed.file.extension === 'pdf'
             && embed.containerEl.instanceOf(HTMLElement)
             && embed.containerEl?.matches('.pdf-embed') // additional class: "internal-embed" for embeds in markdown views, "canvas-node-content" for embeds in canvas views
-            && embed instanceof Component
-            && !(embed instanceof PDFCroppedEmbed);
+            && embed instanceof Component;
     }
 
     isCanvasView(view: View): view is CanvasView {
@@ -854,89 +835,6 @@ export class PDFPlusLib {
 
     get metadataCacheUpdatePromise() {
         return new Promise<void>((resolve) => this.app.metadataCache.onCleanCache(resolve));
-    }
-
-    async renderPDFPageToCanvas(page: PDFPageProxy, resolution?: number, renderParams: OptionalRenderParameters = {}): Promise<HTMLCanvasElement> {
-        const canvas = createEl('canvas');
-        const canvasContext = canvas.getContext('2d')!;
-
-        const viewport = page.getViewport({ scale: 1 });
-
-        const outputScale = resolution
-            ?? window.devicePixelRatio // Support HiDPI-screens
-            ?? 1;
-
-        canvas.width = Math.floor(viewport.width * outputScale);
-        canvas.height = Math.floor(viewport.height * outputScale);
-        canvas.setCssStyles({
-            width: Math.floor(viewport.width) + 'px',
-            height: Math.floor(viewport.height) + 'px',
-        });
-
-        const transform = [outputScale, 0, 0, outputScale, 0, 0];
-
-        await page.render({ canvas, canvasContext, transform, viewport, ...renderParams }).promise;
-
-        return canvas;
-    }
-
-    /**
-     * @param options The following options are supported:
-     * - type: The image format passed to HTMLCanvasElement.toDataURL(). The default is 'image/png'.
-     * - encoderOptions: The quality of the image format passed to HTMLCanvasElement.toDataURL().
-     * - resolution: The resolution of the PDF page rendering.
-     * - cropRect: The rectangle to crop the PDF page to. The coordinates are in PDF space.
-     */
-    async pdfPageToImageDataUrl(page: PDFPageProxy, options?: PDFPageToImageOptions): Promise<string> {
-        const [left, bottom, right, top] = page.view;
-        const pageWidth = right - left;
-        const pageHeight = top - bottom;
-
-        const type = options?.type;
-        const encoderOptions = options?.encoderOptions;
-        let resolution = options?.resolution;
-        if (typeof resolution !== 'number') {
-            resolution =
-                // Requiring too much resolution on mobile devices seems to cause the rendering to fail
-                (Platform.isDesktop ? 7 : Platform.isTablet ? 4 : (window.devicePixelRatio || 1))
-                * (this.plugin.settings.rectEmbedResolution / 100);
-        }
-        const cropRect = options?.cropRect;
-
-        const renderParams = options?.renderParams;
-        const canvas = await this.renderPDFPageToCanvas(page, resolution, renderParams);
-
-        if (!cropRect) return canvas.toDataURL(type, encoderOptions);
-
-        const rotatedCanvas = rotateCanvas(canvas, 360 - page.rotate);
-        const scaleX = rotatedCanvas.width / pageWidth;
-        const scaleY = rotatedCanvas.height / pageHeight;
-        const crop = {
-            left: (cropRect[0] - left) * scaleX,
-            top: (bottom + pageHeight - cropRect[3]) * scaleY,
-            width: (cropRect[2] - cropRect[0]) * scaleX,
-            height: (cropRect[3] - cropRect[1]) * scaleY,
-        };
-        const croppedCanvas = rotateCanvas(cropCanvas(rotatedCanvas, crop), page.rotate);
-        return croppedCanvas.toDataURL(type, encoderOptions);
-    }
-
-    /**
-     * @param options Supports the same options as pdfPageToImageDataUrl.
-     */
-    async pdfPageToImageArrayBuffer(page: PDFPageProxy, options?: PDFPageToImageOptions): Promise<ArrayBuffer> {
-        const dataUrl = await this.pdfPageToImageDataUrl(page, options);
-        const base64 = dataUrl.match(/^data:image\/\w+;base64,(.*)/)?.[1];
-        if (!base64) throw new Error('Failed to convert data URL to base64');
-        return base64ToArrayBuffer(base64);
-    }
-
-    getOptionalRenderParameters(): OptionalRenderParameters {
-        return this.plugin.settings.rectFollowAdaptToTheme && this.app.loadLocalStorage('pdfjs-is-themed')
-            ? {
-                background: document.body.getCssPropertyValue('--pdf-page-background'),
-                invert: document.body.hasClass('theme-dark'),
-            } : {};
     }
 
     getSelectedText(textContentItems: TextContentItem[], beginIndex: number, beginOffset: number, endIndex: number, endOffset: number) {

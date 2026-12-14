@@ -51,7 +51,6 @@ export interface PDFPlusSettings {
 	backlinkHoverColor: HexString;
 	colors: Record<string, HexString>;
 	defaultColor: string;
-	defaultColorPaletteItemIndex: number;
 	syncColorPaletteItem: boolean;
 	colorPaletteInEmbedToolbar: boolean;
 	showStatusInToolbar: boolean;
@@ -99,9 +98,7 @@ export interface PDFPlusSettings {
 	viewSyncFollowPageNumber: boolean;
 	viewSyncPageDebounceInterval: number;
 	newFileTemplatePath: string;
-	rectEmbedResolution: number;
 	zoomToFitRect: boolean;
-	rectFollowAdaptToTheme: boolean;
 	backlinkIconSize: number;
 	showBacklinkIconForSelection: boolean;
 	showBacklinkIconForAnnotation: boolean;
@@ -128,7 +125,6 @@ export interface PDFPlusSettings {
 	// Follows the same format as Obsidian's "Default location for new attachments
 	// (`attachmentFolderPath`)" option, except for an empty string meaning 
 	// following the Obsidian default
-	externalURIPatterns: string[];
 	autoCheckForUpdates: boolean;
 	fixObsidianTextSelectionBug: boolean;
 	// Annotator Plus
@@ -207,7 +203,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 		'Important': '#bb61e5',
 	},
 	defaultColor: '',
-	defaultColorPaletteItemIndex: 0,
 	syncColorPaletteItem: true,
 	colorPaletteInEmbedToolbar: false,
 	showStatusInToolbar: true,
@@ -256,8 +251,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	viewSyncPageDebounceInterval: 0.3,
 	newFileTemplatePath: '',
 	zoomToFitRect: false,
-	rectFollowAdaptToTheme: true,
-	rectEmbedResolution: 100,
 	backlinkIconSize: 50,
 	showBacklinkIconForSelection: false,
 	showBacklinkIconForAnnotation: false,
@@ -281,10 +274,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	popoverPreviewOnExternalLinkHover: true,
 	copyAsSingleLine: true,
 	removeWhitespaceBetweenCJChars: true,
-	externalURIPatterns: [
-		'.*\\.pdf$',
-		'https://arxiv.org/pdf/.*'
-	],
 	autoCheckForUpdates: false,
 	fixObsidianTextSelectionBug: true,
 	annotationTemplate: '> [!PDF|{{color}}] {{linkWithDisplay}}\n> {{text}}\n',

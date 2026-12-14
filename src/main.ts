@@ -5,10 +5,9 @@ import { patchPDFView, patchPDFInternals, patchBacklink, patchWorkspace, patchPa
 import { PDFPlusLib } from 'lib';
 import { ColorPalette } from 'color-palette';
 import { DomManager } from 'dom-manager';
-import { PDFCroppedEmbed } from 'pdf-cropped-embed';
 import { DEFAULT_SETTINGS, PDFPlusSettings, PDFPlusSettingTab, isPDFPlusSettingsKey } from 'settings';
 import { subpathToParams, OverloadParameters, focusObsidian, isTargetHTMLElement } from 'utils';
-import { DestArray, PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent, Rect } from 'typings';
+import { DestArray, PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent } from 'typings';
 import { InstallerVersionModal } from 'modals';
 import { PDFExternalLinkPostProcessor, PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
 
@@ -232,25 +231,11 @@ export default class PDFPlus extends Plugin {
 		this.app.embedRegistry.registerExtension('pdf', (ctx, file, subpath) => {
 			const params = subpathToParams(subpath);
 
-			let embed: PDFEmbed | PDFCroppedEmbed | null = null;
-
-			if (params.has('rect') && params.has('page')) {
-				const pageNumber = parseInt(params.get('page')!);
-				const rect = params.get('rect')!.split(',').map((n) => parseFloat(n));
-				const width = params.has('width') ? parseFloat(params.get('width')!) : undefined;
-				const annotationId = params.get('annotation') ?? undefined;
-				if (Number.isInteger(pageNumber) && rect.length === 4) {
-					embed = new PDFCroppedEmbed(this, ctx, file, subpath, pageNumber, rect as Rect, width, annotationId);
-				}
-			}
-
-			if (!embed) {
-				embed = originalPDFEmbedCreator(ctx, file, subpath) as PDFEmbed;
-				// @ts-ignore
-				if (!this.classes.PDFEmbed) this.classes.PDFEmbed = embed.constructor;
-				if (!this.patchStatus.pdfInternals) {
-					patchPDFInternals(this, embed.viewer);
-				}
+			const embed = originalPDFEmbedCreator(ctx, file, subpath) as PDFEmbed;
+			// @ts-ignore
+			if (!this.classes.PDFEmbed) this.classes.PDFEmbed = embed.constructor;
+			if (!this.patchStatus.pdfInternals) {
+				patchPDFInternals(this, embed.viewer);
 			}
 
 			// Double-lick PDF embeds to open links
@@ -258,7 +243,7 @@ export default class PDFPlus extends Plugin {
 				if (this.settings.dblclickEmbedToOpenLink
 					&& isTargetHTMLElement(evt, evt.target)
 					// .pdf-container is necessary to avoid opening links when double-clicking on the toolbar
-					&& (evt.target.closest('.pdf-embed[src] > .pdf-container') || evt.target.closest('.pdf-cropped-embed'))) {
+					&& evt.target.closest('.pdf-embed[src] > .pdf-container')) {
 					const linktext = file.path + subpath;
 					// we don't need sourcePath because linktext is the full path
 					this.app.workspace.openLinkText(linktext, '', Keymap.isModEvent(evt));
@@ -279,15 +264,6 @@ export default class PDFPlus extends Plugin {
 						}
 					}, { passive: false });
 				}
-			}
-
-			if (embed instanceof PDFCroppedEmbed) {
-				this.registerDomEvent(embed.containerEl, 'click', (evt) => {
-					if (isTargetHTMLElement(evt, evt.target) && evt.target.closest('.cm-editor')) {
-						// Prevent the click event causing the editor to select the link like an image embed
-						evt.preventDefault();
-					}
-				});
 			}
 
 			if (params.has('color')) {
