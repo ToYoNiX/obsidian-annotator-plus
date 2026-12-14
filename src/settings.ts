@@ -2,14 +2,12 @@ import { HexString, Modifier, PluginSettingTab, Setting } from 'obsidian';
 
 import PDFPlus from 'main';
 import { ExtendedPaneType } from 'lib/workspace-lib';
-import { AutoFocusTarget } from 'lib/copy-link';
 import { ScrollMode, SidebarView, SpreadMode } from 'pdfjs-enums';
 import { normalizeHeadingSetting } from 'utils/insert-under-heading';
 
 
 export type SelectionBacklinkVisualizeStyle = 'highlight' | 'underline';
 type HoverHighlightAction = 'open' | 'preview';
-type NewFileLocation = 'root' | 'current' | 'folder';
 export type ImageExtension = 'png' | 'jpg' | 'webp' | 'bmp';
 type MobileCopyAction = 'text' | 'obsidian' | 'pdf-plus';
 
@@ -23,11 +21,6 @@ export const DEFAULT_BACKLINK_HOVER_COLOR = 'green';
 export interface PDFPlusSettings {
 	displayTextFormats: NamedTemplate[];
 	defaultDisplayTextFormatIndex: number,
-	syncDisplayTextFormat: boolean;
-	syncDefaultDisplayTextFormat: boolean;
-	copyCommands: NamedTemplate[];
-	useAnotherCopyTemplateWhenNoSelection: boolean;
-	copyTemplateWhenNoSelection: string;
 	trimSelectionEmbed: boolean;
 	embedMargin: number;
 	noSidebarInEmbed: boolean;
@@ -60,11 +53,7 @@ export interface PDFPlusSettings {
 	defaultColor: string;
 	defaultColorPaletteItemIndex: number;
 	syncColorPaletteItem: boolean;
-	syncDefaultColorPaletteItem: boolean;
-	colorPaletteInToolbar: boolean;
-	noColorButtonInColorPalette: boolean;
 	colorPaletteInEmbedToolbar: boolean;
-	quietColorPaletteTooltip: boolean;
 	showStatusInToolbar: boolean;
 	highlightColorSpecifiedOnly: boolean;
 	doubleClickHighlightToOpenBacklink: boolean;
@@ -73,9 +62,6 @@ export interface PDFPlusSettings {
 	singleMDLeafInSidebar: boolean;
 	alwaysUseSidebar: boolean;
 	ignoreExistingMarkdownTabIn: ('leftSplit' | 'rightSplit' | 'floatingSplit')[];
-	defaultColorPaletteActionIndex: number,
-	syncColorPaletteAction: boolean;
-	syncDefaultColorPaletteAction: boolean;
 	proxyMDProperty: string;
 	hoverPDFLinkToOpen: boolean;
 	ignoreHeightParamInPopoverPreview: boolean;
@@ -84,27 +70,8 @@ export interface PDFPlusSettings {
 	enableHoverPDFInternalLink: boolean;
 	recordPDFInternalLinkHistory: boolean;
 	alwaysRecordHistory: boolean;
-	renderMarkdownInStickyNote: boolean;
-	enablePDFEdit: boolean;
-	author: string;
-	writeHighlightToFileOpacity: number;
-	defaultWriteFileToggle: boolean;
-	syncWriteFileToggle: boolean;
-	syncDefaultWriteFileToggle: boolean;
-	enableAnnotationContentEdit: boolean;
-	warnEveryAnnotationDelete: boolean;
-	warnBacklinkedAnnotationDelete: boolean;
-	enableAnnotationDeletion: boolean;
-	enableEditEncryptedPDF: boolean;
-	pdfLinkColor: HexString;
-	pdfLinkBorder: boolean;
 	replaceContextMenu: boolean;
 	showContextMenuOnMouseUpIf: 'always' | 'never' | Modifier;
-	contextMenuConfig: { id: string, visible: boolean }[];
-	selectionProductMenuConfig: ('color' | 'copy-format' | 'display')[];
-	writeFileProductMenuConfig: ('color' | 'copy-format' | 'display')[];
-	annotationProductMenuConfig: ('copy-format' | 'display')[];
-	updateColorPaletteStateFromContextMenu: boolean;
 	showContextMenuOnTablet: boolean;
 	mobileCopyAction: MobileCopyAction;
 	executeBuiltinCommandForOutline: boolean;
@@ -113,19 +80,10 @@ export interface PDFPlusSettings {
 	closeSidebarWithShowCommandIfExist: boolean;
 	autoHidePDFSidebar: boolean;
 	defaultSidebarView: SidebarView;
-	outlineDrag: boolean;
-	outlineContextMenu: boolean;
-	outlineLinkDisplayTextFormat: string;
-	outlineLinkCopyFormat: string;
 	recordHistoryOnOutlineClick: boolean;
 	popoverPreviewOnOutlineHover: boolean;
-	thumbnailDrag: boolean;
-	thumbnailContextMenu: boolean;
-	thumbnailLinkDisplayTextFormat: string;
-	thumbnailLinkCopyFormat: string;
 	recordHistoryOnThumbnailClick: boolean;
 	popoverPreviewOnThumbnailHover: boolean;
-	annotationPopupDrag: boolean;
 	showAnnotationPopupOnHover: boolean;
 	useCallout: boolean;
 	calloutType: string;
@@ -137,53 +95,14 @@ export interface PDFPlusSettings {
 	clickPDFInternalLinkWithModifierKey: boolean;
 	clickOutlineItemWithModifierKey: boolean;
 	clickThumbnailWithModifierKey: boolean;
-	focusEditorAfterAutoPaste: boolean;
-	clearSelectionAfterAutoPaste: boolean;
-	respectCursorPositionWhenAutoPaste: boolean;
-	blankLineAboveAppendedContent: boolean;
-	autoCopy: boolean;
-	autoFocus: boolean;
-	autoPaste: boolean;
-	autoFocusTarget: AutoFocusTarget;
-	autoPasteTarget: AutoFocusTarget;
-	openAutoFocusTargetIfNotOpened: boolean;
 	howToOpenAutoFocusTargetIfNotOpened: ExtendedPaneType | 'hover-editor';
 	closeHoverEditorWhenLostFocus: boolean;
-	closeSidebarWhenLostFocus: boolean;
-	openAutoFocusTargetInEditingView: boolean;
-	executeCommandWhenTargetNotIdentified: boolean;
-	commandToExecuteWhenTargetNotIdentified: string;
-	autoPasteTargetDialogTimeoutSec: number;
-	autoCopyToggleRibbonIcon: boolean;
-	autoCopyIconName: string;
-	autoFocusToggleRibbonIcon: boolean;
-	autoFocusIconName: string;
-	autoPasteToggleRibbonIcon: boolean;
-	autoPasteIconName: string;
 	viewSyncFollowPageNumber: boolean;
 	viewSyncPageDebounceInterval: number;
-	openAfterExtractPages: boolean;
-	howToOpenExtractedPDF: ExtendedPaneType;
-	warnEveryPageDelete: boolean;
-	warnBacklinkedPageDelete: boolean;
-	extractPageInPlace: boolean;
-	askExtractPageInPlace: boolean;
-	copyOutlineAsListFormat: string;
-	copyOutlineAsListDisplayTextFormat: string;
-	copyOutlineAsHeadingsFormat: string;
-	copyOutlineAsHeadingsDisplayTextFormat: string;
-	copyOutlineAsHeadingsMinLevel: number;
-	newFileNameFormat: string;
 	newFileTemplatePath: string;
-	newPDFLocation: NewFileLocation;
-	newPDFFolderPath: string;
-	rectEmbedStaticImage: boolean;
-	rectImageFormat: 'file' | 'data-url';
-	rectImageExtension: ImageExtension;
 	rectEmbedResolution: number;
 	zoomToFitRect: boolean;
 	rectFollowAdaptToTheme: boolean;
-	includeColorWhenCopyingRectLink: boolean;
 	backlinkIconSize: number;
 	showBacklinkIconForSelection: boolean;
 	showBacklinkIconForAnnotation: boolean;
@@ -213,7 +132,6 @@ export interface PDFPlusSettings {
 	dummyFileFolderPath: string;
 	externalURIPatterns: string[];
 	modifierToDropExternalPDFToCreateDummy: Modifier[];
-	PATH: string;
 	autoCheckForUpdates: boolean;
 	fixObsidianTextSelectionBug: boolean;
 	// Annotator Plus
@@ -257,32 +175,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 		}
 	],
 	defaultDisplayTextFormatIndex: 0,
-	syncDisplayTextFormat: true,
-	syncDefaultDisplayTextFormat: false,
-	copyCommands: [
-		{
-			name: 'Quote',
-			template: '> ({{linkWithDisplay}})\n> {{text}}\n',
-		},
-		{
-			name: 'Link',
-			template: '{{linkWithDisplay}}'
-		},
-		{
-			name: 'Embed',
-			template: '!{{link}}',
-		},
-		{
-			name: 'Callout',
-			template: '> [!{{calloutType}}|{{color}}] {{linkWithDisplay}}\n> {{text}}\n',
-		},
-		{
-			name: 'Quote in callout',
-			template: '> [!{{calloutType}}|{{color}}] {{linkWithDisplay}}\n> > {{text}}\n> \n> ',
-		}
-	],
-	useAnotherCopyTemplateWhenNoSelection: false,
-	copyTemplateWhenNoSelection: '{{linkToPageWithDisplay}}',
 	trimSelectionEmbed: false,
 	embedMargin: 50,
 	noSidebarInEmbed: true,
@@ -320,11 +212,7 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	defaultColor: '',
 	defaultColorPaletteItemIndex: 0,
 	syncColorPaletteItem: true,
-	syncDefaultColorPaletteItem: false,
-	colorPaletteInToolbar: true,
-	noColorButtonInColorPalette: true,
 	colorPaletteInEmbedToolbar: false,
-	quietColorPaletteTooltip: false,
 	showStatusInToolbar: true,
 	highlightColorSpecifiedOnly: false,
 	doubleClickHighlightToOpenBacklink: true,
@@ -333,9 +221,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	singleMDLeafInSidebar: true,
 	alwaysUseSidebar: true,
 	ignoreExistingMarkdownTabIn: [],
-	defaultColorPaletteActionIndex: 4,
-	syncColorPaletteAction: true,
-	syncDefaultColorPaletteAction: false,
 	proxyMDProperty: 'PDF',
 	hoverPDFLinkToOpen: false,
 	ignoreHeightParamInPopoverPreview: true,
@@ -344,40 +229,8 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	enableHoverPDFInternalLink: true,
 	recordPDFInternalLinkHistory: true,
 	alwaysRecordHistory: true,
-	renderMarkdownInStickyNote: false,
-	enablePDFEdit: false,
-	author: '',
-	writeHighlightToFileOpacity: 0.2,
-	defaultWriteFileToggle: false,
-	syncWriteFileToggle: true,
-	syncDefaultWriteFileToggle: false,
-	enableAnnotationDeletion: true,
-	warnEveryAnnotationDelete: false,
-	warnBacklinkedAnnotationDelete: true,
-	enableAnnotationContentEdit: true,
-	enableEditEncryptedPDF: false,
-	pdfLinkColor: '#04a802',
-	pdfLinkBorder: false,
 	replaceContextMenu: true,
 	showContextMenuOnMouseUpIf: 'Mod',
-	contextMenuConfig: [
-		{ id: 'annotate', visible: true },
-		{ id: 'action', visible: true },
-		{ id: 'selection', visible: true },
-		{ id: 'write-file', visible: true },
-		{ id: 'annotation', visible: true },
-		{ id: 'modify-annotation', visible: true },
-		{ id: 'link', visible: true },
-		{ id: 'text', visible: true },
-		{ id: 'search', visible: true },
-		{ id: 'speech', visible: true },
-		{ id: 'page', visible: true },
-		{ id: 'settings', visible: true },
-	],
-	selectionProductMenuConfig: ['color', 'copy-format', 'display'],
-	writeFileProductMenuConfig: ['color', 'copy-format', 'display'],
-	annotationProductMenuConfig: ['copy-format', 'display'],
-	updateColorPaletteStateFromContextMenu: true,
 	mobileCopyAction: 'pdf-plus',
 	showContextMenuOnTablet: false,
 	executeBuiltinCommandForOutline: true,
@@ -386,19 +239,10 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	closeSidebarWithShowCommandIfExist: true,
 	autoHidePDFSidebar: false,
 	defaultSidebarView: SidebarView.THUMBS,
-	outlineDrag: true,
-	outlineContextMenu: true,
-	outlineLinkDisplayTextFormat: '{{file.basename}}, {{text}}',
-	outlineLinkCopyFormat: '{{linkWithDisplay}}',
 	recordHistoryOnOutlineClick: true,
 	popoverPreviewOnOutlineHover: true,
-	thumbnailDrag: true,
-	thumbnailContextMenu: true,
-	thumbnailLinkDisplayTextFormat: '{{file.basename}}, p.{{pageLabel}}',
-	thumbnailLinkCopyFormat: '{{linkWithDisplay}}',
 	recordHistoryOnThumbnailClick: true,
 	popoverPreviewOnThumbnailHover: true,
-	annotationPopupDrag: true,
 	showAnnotationPopupOnHover: true,
 	useCallout: true,
 	calloutType: 'PDF',
@@ -410,53 +254,14 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	clickPDFInternalLinkWithModifierKey: true,
 	clickOutlineItemWithModifierKey: true,
 	clickThumbnailWithModifierKey: true,
-	focusEditorAfterAutoPaste: true,
-	clearSelectionAfterAutoPaste: true,
-	respectCursorPositionWhenAutoPaste: true,
-	blankLineAboveAppendedContent: true,
-	autoCopy: false,
-	autoFocus: false,
-	autoPaste: false,
-	autoFocusTarget: 'last-active-and-open-then-last-paste',
-	autoPasteTarget: 'last-active-and-open-then-last-paste',
-	openAutoFocusTargetIfNotOpened: true,
 	howToOpenAutoFocusTargetIfNotOpened: 'right',
 	closeHoverEditorWhenLostFocus: true,
-	closeSidebarWhenLostFocus: false,
-	openAutoFocusTargetInEditingView: true,
-	executeCommandWhenTargetNotIdentified: true,
-	commandToExecuteWhenTargetNotIdentified: 'switcher:open',
-	autoPasteTargetDialogTimeoutSec: 20,
-	autoCopyToggleRibbonIcon: true,
-	autoCopyIconName: 'highlighter',
-	autoFocusToggleRibbonIcon: true,
-	autoFocusIconName: 'zap',
-	autoPasteToggleRibbonIcon: true,
-	autoPasteIconName: 'clipboard-paste',
 	viewSyncFollowPageNumber: true,
 	viewSyncPageDebounceInterval: 0.3,
-	openAfterExtractPages: true,
-	howToOpenExtractedPDF: 'tab',
-	warnEveryPageDelete: false,
-	warnBacklinkedPageDelete: true,
-	extractPageInPlace: false,
-	askExtractPageInPlace: true,
-	copyOutlineAsListFormat: '{{linkWithDisplay}}',
-	copyOutlineAsListDisplayTextFormat: '{{text}}',
-	copyOutlineAsHeadingsFormat: '{{text}}\n\n{{linkWithDisplay}}',
-	copyOutlineAsHeadingsDisplayTextFormat: 'p.{{pageLabel}}',
-	copyOutlineAsHeadingsMinLevel: 2,
-	newFileNameFormat: '',
 	newFileTemplatePath: '',
-	newPDFLocation: 'current',
-	newPDFFolderPath: '',
-	rectEmbedStaticImage: false,
-	rectImageFormat: 'file',
-	rectImageExtension: 'webp',
 	zoomToFitRect: false,
 	rectFollowAdaptToTheme: true,
 	rectEmbedResolution: 100,
-	includeColorWhenCopyingRectLink: true,
 	backlinkIconSize: 50,
 	showBacklinkIconForSelection: false,
 	showBacklinkIconForAnnotation: false,
@@ -486,7 +291,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 		'https://arxiv.org/pdf/.*'
 	],
 	modifierToDropExternalPDFToCreateDummy: ['Shift'],
-	PATH: '',
 	autoCheckForUpdates: false,
 	fixObsidianTextSelectionBug: true,
 	annotationTemplate: '> [!PDF|{{color}}] {{linkWithDisplay}}\n> {{text}}\n',

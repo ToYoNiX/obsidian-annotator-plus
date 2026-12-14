@@ -4,7 +4,7 @@ import { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { EncryptedPDFError, PDFArray, PDFDocument, PDFName, PDFNumber, PDFRef } from '@cantoo/pdf-lib';
 
 import PDFPlus from 'main';
-import { ColorPalette, ColorPaletteState } from 'color-palette';
+import { ColorPalette } from 'color-palette';
 import { copyLinkLib } from './copy-link';
 import { AnnotateLib } from './annotate';
 import { HighlightLib } from './highlights';
@@ -205,20 +205,6 @@ export class PDFPlusLib {
             return this.getColorPaletteFromChild(child);
         }
         return this.getColorPaletteAssociatedWithSelection();
-    }
-
-    getColorPaletteOptions(): ColorPaletteState {
-        const palette = this.getColorPalette();
-        if (palette) {
-            return palette.getState();
-        }
-        const settings = this.plugin.settings;
-        return {
-            selectedColorName: [null, ...Object.keys(settings.colors)][settings.defaultColorPaletteItemIndex],
-            actionIndex: settings.defaultColorPaletteActionIndex,
-            displayTextFormatIndex: settings.defaultDisplayTextFormatIndex,
-            writeFile: settings.defaultWriteFileToggle,
-        };
     }
 
     getColorPaletteAssociatedWithNode(node: Node) {
@@ -1000,10 +986,6 @@ export class PDFPlusLib {
         }
         texts.push(textContentItems[endIndex].str.slice(0, endOffset));
         return this.toSingleLine(texts.join('\n'));
-    }
-
-    isEditable(child: PDFViewerChild) {
-        return this.plugin.settings.enablePDFEdit && !child.isFileExternal;
     }
 
     requirePluginVersion(id: string, version: string): boolean {

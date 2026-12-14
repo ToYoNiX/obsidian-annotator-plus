@@ -162,9 +162,6 @@ export default class PDFPlus extends Plugin {
 		if (this.settings.defaultDisplayTextFormatIndex < 0 || this.settings.defaultDisplayTextFormatIndex >= this.settings.displayTextFormats.length) {
 			this.settings.defaultDisplayTextFormatIndex = 0;
 		}
-		if (this.settings.defaultColorPaletteActionIndex < 0 || this.settings.defaultColorPaletteActionIndex >= this.settings.copyCommands.length) {
-			this.settings.defaultColorPaletteActionIndex = 0;
-		}
 
 		for (const [name, hex] of Object.entries(this.settings.colors)) {
 			this.settings.colors[name] = hex.toLowerCase();

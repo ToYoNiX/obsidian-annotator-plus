@@ -6,7 +6,7 @@ import { PDFViewerChild } from 'typings';
 import { PDFPlusComponent } from 'lib/component';
 
 
-export type ColorPaletteState = Pick<ColorPalette, 'selectedColorName' | 'actionIndex' | 'displayTextFormatIndex' | 'writeFile'>;
+export type ColorPaletteState = Pick<ColorPalette, 'selectedColorName'>;
 
 export class ColorPalette extends PDFPlusComponent {
     static readonly CLS = 'pdf-plus-color-palette';
@@ -24,11 +24,8 @@ export class ColorPalette extends PDFPlusComponent {
     statusEl: HTMLElement | null;
     importButtonEl: HTMLElement | null;
 
-    /** The state of a color palette is specified by a 4-tuple consisting of the following. */
+    /** The color "Annotate" uses (lower case), or null. */
     selectedColorName: string | null;
-    actionIndex: number;
-    displayTextFormatIndex: number;
-    writeFile: boolean;
 
     constructor(plugin: PDFPlus, child: PDFViewerChild, toolbarLeftEl: HTMLElement) {
         super(plugin);
@@ -43,10 +40,6 @@ export class ColorPalette extends PDFPlusComponent {
         this.importButtonEl = null;
 
         this.selectedColorName = null;
-        this.actionIndex = plugin.settings.defaultColorPaletteActionIndex;
-        this.displayTextFormatIndex = plugin.settings.defaultDisplayTextFormatIndex;
-        // Annotator Plus never writes highlights into the PDF file
-        this.writeFile = false;
     }
 
     onload() {
@@ -121,14 +114,6 @@ export class ColorPalette extends PDFPlusComponent {
         });
     }
 
-    setActionIndex(newIndex: number) {
-        this.actionIndex = newIndex;
-    }
-
-    setDisplayTextFormatIndex(newIndex: number) {
-        this.displayTextFormatIndex = newIndex;
-    }
-
     addImportButton(paletteEl: HTMLElement) {
         this.removeImportButton();
 
@@ -170,10 +155,6 @@ export class ColorPalette extends PDFPlusComponent {
         new Notice(`${this.plugin.manifest.name}: Import failed. Response status: ${res.status}`);
     }
 
-    setWriteFile(value: boolean) {
-        this.writeFile = value;
-    }
-
     setStatus(text: string, durationMs: number) {
         if (this.plugin.settings.showStatusInToolbar && this.statusEl) {
             this.statusEl.setText(text);
@@ -188,19 +169,11 @@ export class ColorPalette extends PDFPlusComponent {
     }
 
     getState(): ColorPaletteState {
-        return {
-            selectedColorName: this.selectedColorName,
-            actionIndex: this.actionIndex,
-            displayTextFormatIndex: this.displayTextFormatIndex,
-            writeFile: this.writeFile
-        };
+        return { selectedColorName: this.selectedColorName };
     }
 
     setState(state: Partial<ColorPaletteState>) {
         if (typeof state.selectedColorName === 'string') this.setActiveItem(state.selectedColorName);
-        if (typeof state.actionIndex === 'number') this.setActionIndex(state.actionIndex);
-        if (typeof state.displayTextFormatIndex === 'number') this.setDisplayTextFormatIndex(state.displayTextFormatIndex);
-        if (typeof state.writeFile === 'boolean') this.setWriteFile(state.writeFile);
     }
 
     getColorName(): string | null {
@@ -208,30 +181,11 @@ export class ColorPalette extends PDFPlusComponent {
         return state.selectedColorName;
     }
 
-    getCopyFormat(): string {
-        const state = this.getState();
-        return this.plugin.settings.copyCommands[state.actionIndex].template;
-    }
-
-    getDisplayTextFormat(): string {
-        const state = this.getState();
-        return this.plugin.settings.displayTextFormats[state.displayTextFormatIndex].template;
-    }
-
     syncTo(palette: ColorPalette) {
         const state: Partial<ColorPaletteState> = palette.getState();
 
         if (!this.plugin.settings.syncColorPaletteItem) {
             delete state.selectedColorName;
-        }
-        if (!this.plugin.settings.syncColorPaletteAction) {
-            delete state.actionIndex;
-        }
-        if (!this.plugin.settings.syncDisplayTextFormat) {
-            delete state.displayTextFormatIndex;
-        }
-        if (!this.plugin.settings.syncWriteFileToggle) {
-            delete state.writeFile;
         }
 
         this.setState(state);

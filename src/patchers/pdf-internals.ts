@@ -1,14 +1,13 @@
-import { Component, MarkdownRenderer, Notice, TFile, debounce, setIcon, setTooltip, Keymap, Platform, requireApiVersion, apiVersion } from 'obsidian';
+import { Component, Notice, TFile, debounce, setIcon, Keymap, Platform, requireApiVersion, apiVersion } from 'obsidian';
 import { around } from 'monkey-around';
 import { PDFDocumentProxy } from 'pdfjs-dist';
 
 import PDFPlus from 'main';
-import { PDFAnnotationDeleteModal, PDFAnnotationEditModal } from 'modals';
 import { onContextMenu, showContextMenu } from 'context-menu';
 import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor, PDFExternalLinkPostProcessor } from 'post-process';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { PDFPlusToolbar } from 'toolbar';
-import { camelCaseToKebabCase, getCharactersWithBoundingBoxesInPDFCoords, getTextLayerInfo, hookInternalLinkMouseEventHandlers, isEmbed, isModifierName, isNonEmbedLike, selectDoubleClickedWord, selectTrippleClickedTextLayerNode, showChildElOnParentElHover } from 'utils';
+import { camelCaseToKebabCase, getCharactersWithBoundingBoxesInPDFCoords, getTextLayerInfo, isEmbed, isModifierName, isNonEmbedLike, selectDoubleClickedWord, selectTrippleClickedTextLayerNode, showChildElOnParentElHover } from 'utils';
 import { AnnotationElement, PDFOutlineViewer, PDFViewerComponent, PDFViewerChild, PDFSearchSettings, Rect, PDFAnnotationHighlight, PDFTextHighlight, PDFRectHighlight, ObsidianViewer, PDFPageView } from 'typings';
 import { SidebarView, SpreadMode } from 'pdfjs-enums';
 import { PDFPlusSettings } from 'settings';
@@ -830,105 +829,6 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                 const ret = old.call(this, annotationElement, ...args);
 
                 plugin.lastAnnotationPopupChild = this;
-                const { page, id } = lib.getAnnotationInfoFromAnnotationElement(annotationElement);
-
-                if (plugin.settings.renderMarkdownInStickyNote && this.file) {
-                    const contentEl = this.activeAnnotationPopupEl?.querySelector<HTMLElement>('.popupContent');
-                    if (contentEl) {
-                        contentEl.textContent = '';
-                        // we can use contentEl.textContent, but it has backslashes escaped
-                        lib.highlight.writeFile.getAnnotationContents(this.file, page, id)
-                            .then(async (markdown) => {
-                                if (!markdown) return;
-                                contentEl.addClass('markdown-rendered');
-                                if (!this.component) {
-                                    this.component = plugin.addChild(new Component());
-                                }
-                                await MarkdownRenderer.render(app, markdown, contentEl, '', this.component);
-                                hookInternalLinkMouseEventHandlers(app, contentEl, this.file?.path ?? '');
-                            });
-                    }
-                }
-
-                const modifyAnnotationPopup = (popupMetaEl: HTMLElement) => {
-                    popupMetaEl.createDiv('pdf-plus-annotation-icon-container', (iconContainerEl) => {
-                        // replace the copy button with a custom one
-                        const copyButtonEl = popupMetaEl?.querySelector<HTMLElement>('.clickable-icon:last-child');
-                        if (copyButtonEl) {
-                            copyButtonEl.remove(); // We need to remove the default event lisnter so we should use remove() instead of detach()
-
-                            iconContainerEl.createDiv('clickable-icon pdf-plus-copy-annotation-link', (iconEl) => {
-                                setIcon(iconEl, 'lucide-copy');
-                                setTooltip(iconEl, 'Copy link');
-                                iconEl.addEventListener('click', async () => {
-                                    const palette = lib.getColorPaletteAssociatedWithNode(popupMetaEl);
-                                    if (!palette) return;
-                                    const template = plugin.settings.copyCommands[palette.actionIndex].template;
-
-                                    lib.copyLink.copyLinkToAnnotation(this, false, { copyFormat: template }, page, id);
-
-                                    setIcon(iconEl, 'lucide-check');
-                                });
-                            });
-                        }
-
-                        // add edit button
-                        if (lib.isEditable(this)
-                            && plugin.settings.enableAnnotationContentEdit
-                            && PDFAnnotationEditModal.isSubtypeSupported(annotationElement.data.subtype)) {
-                            const subtype = annotationElement.data.subtype;
-                            iconContainerEl.createDiv('clickable-icon pdf-plus-edit-annotation', (editButtonEl) => {
-                                setIcon(editButtonEl, 'lucide-pencil');
-                                setTooltip(editButtonEl, 'Edit');
-                                editButtonEl.addEventListener('click', async () => {
-                                    if (this.file) {
-                                        PDFAnnotationEditModal
-                                            .forSubtype(subtype, plugin, this.file, page, id)
-                                            .open();
-                                    }
-                                });
-                            });
-                        }
-
-                        // add delete button
-                        if (lib.isEditable(child) && plugin.settings.enableAnnotationDeletion) {
-                            iconContainerEl.createDiv('clickable-icon pdf-plus-delete-annotation', (deleteButtonEl) => {
-                                setIcon(deleteButtonEl, 'lucide-trash');
-                                setTooltip(deleteButtonEl, 'Delete');
-                                deleteButtonEl.addEventListener('click', async () => {
-                                    if (this.file) {
-                                        new PDFAnnotationDeleteModal(plugin, this.file, page, id)
-                                            .openIfNeccessary();
-                                    }
-                                });
-                            });
-                        }
-                    });
-                };
-
-                if (Platform.isPhone) {
-                    const observer = new MutationObserver((mutations, observer) => {
-                        for (const mutation of mutations) {
-                            for (const node of mutation.addedNodes) {
-                                if (node.instanceOf(HTMLElement) && node.matches('div.modal-container.pdf-annotation-modal')) {
-                                    const popupMetaEl = node.querySelector<HTMLElement>('.popupMeta');
-                                    if (popupMetaEl) {
-                                        modifyAnnotationPopup(popupMetaEl);
-                                        observer.disconnect();
-                                        return;
-                                    }
-                                }
-                            }
-                        }
-                    });
-                    activeWindow.setTimeout(() => observer.observe(activeDocument.body, {
-                        childList: true,
-                    }));
-                    activeWindow.setTimeout(() => observer.disconnect(), 1000);
-                } else {
-                    const popupMetaEl = this.activeAnnotationPopupEl?.querySelector<HTMLElement>('.popupMeta');
-                    if (popupMetaEl) modifyAnnotationPopup(popupMetaEl);
-                }
 
                 return ret;
             };

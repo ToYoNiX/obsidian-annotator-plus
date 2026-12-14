@@ -222,7 +222,7 @@ export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDF
     const oldColor = cache.getColor();
     const oldColorName = oldColor?.type === 'name' ? oldColor.name : undefined;
 
-    const menu = new Menu().addSections(['copy', 'color', 'image']);
+    const menu = new Menu();
 
     if (oldColor) {
         menu.addItem((item) => {
@@ -246,63 +246,6 @@ export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDF
                     });
             });
         }
-    }
-
-    // if (cache.page) {
-    //     const pageNumber = cache.page;
-
-    //     let text = '';
-    //     if (cache.selection) {
-    //         const pageView = child.getPage(pageNumber);
-    //         const textContentItems = pageView.textLayer?.textContentItems;
-    //         if (textContentItems) {
-    //             const { beginIndex, beginOffset, endIndex, endOffset } = cache.selection;
-    //             text = lib.getSelectedText(textContentItems, beginIndex, beginOffset, endIndex, endOffset);    
-    //         }
-    //     }
-
-    //     menu.addItem((item) => {
-    //         item.setSection('copy')
-    //             .setTitle('Copy the same link')
-    //             .setIcon('lucide-copy')
-    //             .onClick(() => {
-    //                 const { actionIndex, displayTextFormatIndex } = lib.getColorPaletteOptions();
-    //                 const { subpath } = parseLinktext(cache.refCache.link);
-    //                 const color = cache.getColor();
-    //                 const evaluated = lib.copyLink.getTextToCopy(
-    //                     child,
-    //                     settings.copyCommands[actionIndex].template,
-    //                     settings.displayTextFormats[displayTextFormatIndex].template,
-    //                     file, pageNumber, subpath, text, 
-    //                     (color && color.type === 'name') ? color.name : ''                        
-    //                 );
-    //                 navigator.clipboard.writeText(evaluated);
-    //             });
-    //     });
-    // }
-
-    if (cache.page && cache.FitR) {
-        const page = child.getPage(cache.page).pdfPage;
-        const { left, bottom, right, top } = cache.FitR!;
-
-        menu.addItem((item) => {
-            item.setSection('image')
-                .setTitle('Copy as image')
-                .setIcon('lucide-image')
-                .onClick(() => {
-                    const blobPromise = lib.pdfPageToImageArrayBuffer(page, {
-                        type: 'image/png',
-                        encoderOptions: 1.0,
-                        cropRect: [left, bottom, right, top]
-                    }).then((buffer) => {
-                        return new Blob([buffer], { type: 'image/png' });
-                    });
-
-                    navigator.clipboard.write([
-                        new ClipboardItem({ 'image/png': blobPromise })
-                    ]);
-                });
-        });
     }
 
     menu.showAtMouseEvent(evt);

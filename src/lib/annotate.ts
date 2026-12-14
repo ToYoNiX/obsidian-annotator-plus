@@ -184,7 +184,6 @@ export class AnnotateLib extends PDFPlusLibSubmodule {
         if (!targets.length) {
             const block = this.getBlock(source);
             await navigator.clipboard.writeText(block);
-            this.lib.copyLink.onCopyFinish(block);
             palette?.setStatus('No linked note; copied instead', this.statusDurationMs);
             new Notice(`${this.plugin.manifest.name}: No note links to "${file.name}" in "${this.getPropertyNames().join('" or "')}". The annotation was copied to the clipboard instead.`);
             return;
