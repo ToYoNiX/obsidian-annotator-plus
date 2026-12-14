@@ -8,7 +8,7 @@ export const patchMenu = (plugin: PDFPlus) => {
     plugin.register(around(Menu.prototype, {
         showAtPosition(old) {
             return function (this: Menu, ...args: any[]) {
-                if (plugin.settings.hoverableDropdownMenuInToolbar && this.parentEl?.closest('div.pdf-toolbar')) {
+                if (this.parentEl?.closest('div.pdf-toolbar')) {
                     this.setUseNativeMenu(false);
                 }
                 plugin.shownMenus.add(this);

@@ -110,13 +110,11 @@ export class ViewerHighlightLib extends PDFPlusLibSubmodule {
                 child.rectHighlight.addClass('rect-highlight');
 
                 // If `zoomToFitRect === true`, it will be handled by `PDFViewerChild.prototype.applySubpath` as a FitR destination.
-                if (!this.settings.zoomToFitRect) {
-                    activeWindow.setTimeout(() => {
-                        window.pdfjsViewer.scrollIntoView(child.rectHighlight, {
-                            top: - this.settings.embedMargin
-                        });
-                    });    
-                }
+                activeWindow.setTimeout(() => {
+                    window.pdfjsViewer.scrollIntoView(child.rectHighlight, {
+                        top: -50
+                    });
+                });
             }
         }
     }

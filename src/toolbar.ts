@@ -40,7 +40,7 @@ export class PDFPlusToolbar extends PDFPlusComponent {
     makeDropdownInToolbarHoverable() {
         const { toolbar, plugin } = this;
 
-        if (!plugin.settings.hoverableDropdownMenuInToolbar || Platform.isPhone) return;
+        if (Platform.isPhone) return;
 
         toolbar.toolbarLeftEl.querySelectorAll<HTMLElement>('div.clickable-icon')
             .forEach((buttonEl) => {
@@ -227,18 +227,6 @@ export class PDFPlusToolbar extends PDFPlusComponent {
                                 .onClick(() => {
                                     app.saveLocalStorage('pdfjs-is-themed', isThemed ? null : 'true');
                                     child.onCSSChange();
-                                    // I also considered replacing the above line with this.app.workspace.trigger('css-change'),
-                                    // but I decided to use PDF++'s custom event to avoid potential conflicts with core features.
-                                    this.plugin.trigger('adapt-to-theme-change', { adapt: !isThemed });
-                                });
-                        })
-                        .addItem((item) => {
-                            item.setSection('settings')
-                                .setIcon('lucide-settings')
-                                .setTitle('Customize defaults...')
-                                .onClick(() => {
-                                    this.plugin.openSettingTab()
-                                        .scrollToHeading('viewer-option');
                                 });
                         });
                     menu.onHide(() => {
@@ -257,7 +245,6 @@ export class PDFPlusToolbar extends PDFPlusComponent {
     }
 
     addZoomLevelInputEl() {
-        if (!this.settings.zoomLevelInputBoxInToolbar) return;
 
         const { toolbar } = this;
 

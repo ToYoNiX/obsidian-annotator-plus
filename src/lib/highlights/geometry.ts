@@ -179,11 +179,4 @@ export class HighlightGeometryLib extends PDFPlusLibSubmodule {
         ];
     }
 
-    rectsToQuadPoints(rects: Rect[]): number[] {
-        // Surprisingly enough, the PDF specification states a wrong order for the quadpoints!!
-        // https://stackoverflow.com/questions/9855814/pdf-spec-vs-acrobat-creation-quadpoints
-        // It says each rectangle is described as "left-bottom, right-bottom, right-top, left-top,"
-        // but in reality it is "left-top, right-top, left-bottom, right-bottom."
-        return rects.flatMap(([left, bottom, right, top]) => [left, top, right, top, left, bottom, right, bottom]);
-    }
 } 

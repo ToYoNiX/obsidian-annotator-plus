@@ -1,21 +1,14 @@
-import { Component, MarkdownRenderer, Notice, TFile, debounce, setIcon, setTooltip, Keymap, Menu, Platform, requireApiVersion, apiVersion } from 'obsidian';
+import { Component, Notice, TFile, setIcon, Keymap, Platform, requireApiVersion, apiVersion } from 'obsidian';
 import { around } from 'monkey-around';
-import { PDFDocumentProxy } from 'pdfjs-dist';
 
 import PDFPlus from 'main';
-import { PDFAnnotationDeleteModal, PDFAnnotationEditModal } from 'modals';
-import { onContextMenu, onOutlineContextMenu, onThumbnailContextMenu, showContextMenu, showContextMenuAtSelection } from 'context-menu';
-import { registerAnnotationPopupDrag, registerOutlineDrag, registerThumbnailDrag } from 'drag';
-import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor, PDFExternalLinkPostProcessor } from 'post-process';
-import { patchPDFOutlineViewer } from 'patchers';
+import { onContextMenu, showContextMenu } from 'context-menu';
+import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { PDFPlusToolbar } from 'toolbar';
-import { BibliographyManager } from 'bib';
-import { camelCaseToKebabCase, getCharactersWithBoundingBoxesInPDFCoords, getTextLayerInfo, hookInternalLinkMouseEventHandlers, isEmbed, isModifierName, isNonEmbedLike, selectDoubleClickedWord, selectTrippleClickedTextLayerNode, showChildElOnParentElHover } from 'utils';
-import { AnnotationElement, PDFOutlineViewer, PDFViewerComponent, PDFViewerChild, PDFSearchSettings, Rect, PDFAnnotationHighlight, PDFTextHighlight, PDFRectHighlight, ObsidianViewer, PDFPageView } from 'typings';
-import { SidebarView, SpreadMode } from 'pdfjs-enums';
-import { VimBindings } from 'vim/vim';
-import { PDFPlusSettings } from 'settings';
+import { camelCaseToKebabCase, getTextLayerInfo, isEmbed, isNonEmbedLike, selectDoubleClickedWord, selectTrippleClickedTextLayerNode, showChildElOnParentElHover } from 'utils';
+import { AnnotationElement, PDFOutlineViewer, PDFViewerComponent, PDFViewerChild, PDFSearchSettings, Rect, PDFAnnotationHighlight, PDFTextHighlight, PDFRectHighlight, PDFPageView } from 'typings';
+import { ScrollMode, SpreadMode } from 'pdfjs-enums';
 
 
 export const patchPDFInternals = async (plugin: PDFPlus, pdfViewerComponent: PDFViewerComponent): Promise<boolean> => {
@@ -36,8 +29,6 @@ export const patchPDFInternals = async (plugin: PDFPlus, pdfViewerComponent: PDF
 
             // This check should be unnecessary, but just in case
             if (!child.pdfViewer) return resolve(false);
-            patchObsidianViewer(plugin, child.pdfViewer);
-
             patchAppOptions(plugin);
 
             plugin.patchStatus.pdfInternals = true;
@@ -102,18 +93,14 @@ const patchPDFViewerComponent = (plugin: PDFPlus, pdfViewerComponent: PDFViewerC
             return async function (this: PDFViewerComponent) {
                 const ret = await old.call(this);
 
-                if (plugin.settings.usePageUpAndPageDown) {
-                    this.scope.register([], 'PageUp', () => {
-                        this.child?.pdfViewer?.pdfViewer?.previousPage();
-                        return false;
-                    });
-                    this.scope.register([], 'PageDown', () => {
-                        this.child?.pdfViewer?.pdfViewer?.nextPage();
-                        return false;
-                    });
-                }
-
-                VimBindings.register(plugin, this);
+                this.scope.register([], 'PageUp', () => {
+                    this.child?.pdfViewer?.pdfViewer?.previousPage();
+                    return false;
+                });
+                this.scope.register([], 'PageDown', () => {
+                    this.child?.pdfViewer?.pdfViewer?.nextPage();
+                    return false;
+                });
 
                 return ret;
             };
@@ -122,17 +109,14 @@ const patchPDFViewerComponent = (plugin: PDFPlus, pdfViewerComponent: PDFViewerC
 };
 
 const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
-    const { app, lib } = plugin;
+    const { lib } = plugin;
 
     plugin.register(around(child.constructor.prototype, {
         load(old) {
             return async function (this: PDFViewerChild, ...args: any[]) {
                 this.hoverPopover = null;
-                this.isFileExternal = false;
-                this.externalFileUrl = null;
                 this.palette = null;
                 this.rectHighlight = null;
-                this.bib = null;
 
                 if (!this.component) {
                     this.component = plugin.addChild(new Component());
@@ -145,7 +129,7 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                 if (viewerContainerEl) {
                     let isModEvent = false;
                     const updateIsModEvent = (evt: MouseEvent) => {
-                        isModEvent ||= isModifierName(plugin.settings.showContextMenuOnMouseUpIf) && Keymap.isModifier(evt, plugin.settings.showContextMenuOnMouseUpIf);
+                        isModEvent ||= Keymap.isModifier(evt, 'Mod');
                     };
 
                     this.component.registerDomEvent(viewerContainerEl, 'pointerdown', (evt) => {
@@ -220,39 +204,21 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     const onPointerUp = (evt: PointerEvent) => {
                         updateIsModEvent(evt);
 
-                        if (plugin.obsidianHasTextSelectionBug && plugin.settings.fixObsidianTextSelectionBug) {
+                        if (plugin.obsidianHasTextSelectionBug) {
                             fixTextSelection(evt);
                         }
 
                         // On a touch screen, the selection is usually adjusted several times (and a long press
-                        // to open the context menu also ends with pointerup), so copying/annotating on every
-                        // pointerup is not what the user wants. Open the menu instead if requested.
-                        if (plugin.isTouchInteraction(evt) && !plugin.settings.touchAutoCopy) {
-                            if (plugin.settings.touchShowMenuAfterSelection && evt.win.getSelection()?.toString()) {
-                                evt.win.setTimeout(() => {
-                                    const selection = evt.win.getSelection();
-                                    if (!selection?.toString()) return;
-                                    if (Date.now() - plugin.lastTouchMenuTime < 1000) return;
-                                    plugin.lastTouchMenuTime = Date.now();
-                                    showContextMenuAtSelection(plugin, this, selection, true);
-                                }, 300);
-                            }
+                        // to open the context menu also ends with pointerup), so only a long press opens the menu.
+                        if (plugin.isTouchInteraction(evt)) {
                             viewerContainerEl.removeEventListener('pointerup', onPointerUp);
                             isModEvent = false;
                             return;
                         }
 
-                        if (plugin.settings.autoCopy) {
-                            lib.commands.copyLink(false, false);
-                            return;
-                        }
-
-                        if (plugin.settings.replaceContextMenu) {
-                            if (plugin.settings.showContextMenuOnMouseUpIf === 'always' || isModEvent) {
-                                if (evt.win.getSelection()?.toString()) {
-                                    evt.win.setTimeout(() => showContextMenu(plugin, this, evt), 80);
-                                }
-                            }
+                        // Mod + select opens the menu right away
+                        if (isModEvent && evt.win.getSelection()?.toString()) {
+                            evt.win.setTimeout(() => showContextMenu(plugin, this, evt), 80);
                         }
 
                         viewerContainerEl.removeEventListener('pointerup', onPointerUp);
@@ -275,15 +241,6 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                             window.setTimeout(() => {
                                 window.clearInterval(timer);
                             }, 1000);
-                        }
-
-                        const viewerContainerEl = this.pdfViewer?.dom?.viewerContainerEl;
-                        if (plugin.settings.autoHidePDFSidebar && viewerContainerEl) {
-                            if (!this.component) this.component = plugin.addChild(new Component());
-
-                            this.component.registerDomEvent(viewerContainerEl, 'click', () => {
-                                this.pdfViewer.pdfSidebar.switchView(SidebarView.NONE);
-                            });
                         }
                     } catch (e) {
                         new Notice(`${plugin.manifest.name}: An error occurred while mounting the color palette to the toolbar.`);
@@ -363,47 +320,12 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     this.component = plugin.addChild(new Component());
                 }
 
-                // If the file is small enough, first check the text content.
-                // If it's a URL to a PDF located outside the vault, tell ObsidianViewer to use the URL instead of `app.vault.getResourcePath(file)` (which is called inside the original `loadFile` method)
-                // so that it can directly load the PDF content from the URL.
-                // This way, we can open local PDF files outside the vault or PDF files on the web
-                // as if it were in the vault.
-                let externalFileLoaded = false;
-
-                if (file.stat.size < 300) {
-                    const redirectTo = await lib.getExternalPDFUrl(file);
-                    if (redirectTo) {
-                        const redirectFrom = app.vault.getResourcePath(file).replace(/\?\d+$/, '');
-                        this.pdfViewer.pdfPlusRedirect = { from: redirectFrom, to: redirectTo };
-
-                        await old.call(this, file, subpath);
-
-                        this.component.register(() => URL.revokeObjectURL(redirectTo));
-
-                        externalFileLoaded = true;
-                        this.isFileExternal = true;
-                        this.externalFileUrl = redirectTo;
-
-                        if (this.palette && this.palette.paletteEl) {
-                            this.palette.removeWriteFileToggle();
-                            this.palette.addImportButton(this.palette.paletteEl);
-                        }
-                    }
-                }
-
-                if (!externalFileLoaded) {
-                    this.isFileExternal = false;
-                    this.externalFileUrl = null;
-                    await old.call(this, file, subpath);
-                }
+                await old.call(this, file, subpath);
 
                 const pdfContainerEl = this.containerEl.querySelector<HTMLElement>('.pdf-container');
                 if (pdfContainerEl) {
                     plugin.pdfViewerChildren.set(pdfContainerEl, this);
                 }
-
-                this.bib?.unload();
-                this.bib = this.component.addChild(new BibliographyManager(plugin, this));
 
                 // Register post-processors
 
@@ -424,22 +346,10 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
 
                             if (annot.data.subtype === 'Link' && typeof annot.container.dataset.internalLink === 'string') {
                                 PDFInternalLinkPostProcessor.registerEvents(plugin, this, annot);
-                            } else if (annot.data.subtype === 'Link' && annot.data.url) {
-                                PDFExternalLinkPostProcessor.registerEvents(plugin, this, annot);
-                            }
-
-                            // Avoid rendering annotations that are replies to other annotations
-                            // https://github.com/RyotaUshio/obsidian-pdf-plus/issues/68
-                            if (
-                                (plugin.settings.hideReplyAnnotation && annot.data.inReplyTo && annot.data.replyType === 'R')
-                                ||
-                                (annot.data.subtype === 'Stamp' && plugin.settings.hideStampAnnotation)
-                            ) {
-                                annot.container.hide();
                             }
 
                             if (!Platform.isPhone // Without this, tapping on an annotation on mobile opens two annotation popups (which is a "Modal" instance with ""pdf-annotation-modal" class added to its containerEl)
-                                && plugin.settings.showAnnotationPopupOnHover && annot.data.contentsObj?.str) {
+                                && annot.data.contentsObj?.str) {
                                 showChildElOnParentElHover({
                                     parentEl: annot.container,
                                     createChildEl: () => {
@@ -464,44 +374,17 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     'outlineloaded', this.pdfViewer.eventBus, null,
                     async (data: { source: PDFOutlineViewer, outlineCount: number, currentOutlineItemPromise: Promise<void> }) => {
                         const pdfOutlineViewer = data.source;
-
-                        if (!plugin.patchStatus.pdfOutlineViewer) {
-                            const success = patchPDFOutlineViewer(plugin, pdfOutlineViewer);
-                            plugin.patchStatus.pdfOutlineViewer = success;
-                        }
-
                         if (!data.outlineCount) return;
-
-                        const file = this.file;
-                        if (!file) return;
-
-                        if (plugin.settings.outlineDrag) {
-                            await registerOutlineDrag(plugin, pdfOutlineViewer, this, file);
-                        }
-
                         pdfOutlineViewer.allItems.forEach((item) => PDFOutlineItemPostProcessor.registerEvents(plugin, this, item));
-
-                        if (plugin.settings.outlineContextMenu) {
-                            plugin.registerDomEvent(pdfOutlineViewer.childrenEl, 'contextmenu', (evt) => {
-                                if (evt.target === evt.currentTarget) {
-                                    onOutlineContextMenu(plugin, this, file, evt);
-                                }
-                            });
-                        }
                     }
                 );
 
                 lib.registerPDFEvent('thumbnailrendered', this.pdfViewer.eventBus, null, () => {
-                    const file = this.file;
-                    if (!file) return;
-                    if (plugin.settings.thumbnailDrag) {
-                        registerThumbnailDrag(plugin, this, file);
-                    }
-
                     PDFThumbnailItemPostProcessor.registerEvents(plugin, this);
                 });
 
-                if (plugin.settings.noSpreadModeInEmbed && !isNonEmbedLike(this.pdfViewer)) {
+                // No spread mode in embeds
+                if (!isNonEmbedLike(this.pdfViewer)) {
                     lib.registerPDFEvent('pagerendered', this.pdfViewer.eventBus, null, () => {
                         this.pdfViewer.eventBus.dispatch('switchspreadmode', {
                             mode: SpreadMode.NONE,
@@ -513,7 +396,7 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                 // In this version, I changed how `defaultZoomValue`, `scrollModeOnLoad` & `spreadModeOnLoad` options
                 // work as Obsidian 1.8.0 update broke the previous mechanism (reported in https://github.com/RyotaUshio/obsidian-pdf-plus/issues/333).
                 // The new implementation worked almost perfectly, but there was one problem.
-                // When plugin.settings.defaultZoomValue is set to 'page-fit', PDF embeds keeps shrinking
+                // When 'page-width' is set to 'page-fit', PDF embeds keeps shrinking
                 // and finally the zoom level reachs zero.
                 // (A similar issue was reported before in https://github.com/RyotaUshio/obsidian-pdf-plus/issues/137)
                 // This seems to be due to an infinite loop between the `ObsidianViewer.setHeight` callback fired after resize events
@@ -529,32 +412,11 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                 }
 
                 lib.registerPDFEvent('sidebarviewchanged', this.pdfViewer.eventBus, null, (data) => {
-                    const { source: pdfSidebar } = data;
-                    if (plugin.settings.noSidebarInEmbed && !isNonEmbedLike(this.pdfViewer)) {
-                        pdfSidebar.close();
-                    }
-                    if (plugin.settings.defaultSidebarView === SidebarView.OUTLINE && pdfSidebar.haveOutline) {
-                        pdfSidebar.switchView(SidebarView.OUTLINE);
+                    // No sidebar in embeds
+                    if (!isNonEmbedLike(this.pdfViewer)) {
+                        data.source.close();
                     }
                 });
-
-                // For https://github.com/RyotaUshio/obsidian-view-sync
-                if (isNonEmbedLike(this.pdfViewer)) {
-                    lib.registerPDFEvent(
-                        'pagechanging',
-                        this.pdfViewer.eventBus,
-                        this.component,
-                        debounce(({ pageNumber }) => {
-                            if (plugin.settings.viewSyncFollowPageNumber) {
-                                const view = lib.workspace.getActivePDFView();
-                                if (view && view.viewer.child === this) {
-                                    const override = { state: { file: this.file!.path, page: pageNumber } };
-                                    app.workspace.trigger('view-sync:state-change', view, override);
-                                }
-                            }
-                        }, plugin.settings.viewSyncPageDebounceInterval * 1000)
-                    );
-                }
 
                 if (this.pdfViewer.dom && this.component) {
                     this.component.registerDomEvent(this.pdfViewer.dom.viewerEl, 'dblclick', selectDoubleClickedWord);
@@ -564,9 +426,7 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
         },
         /** 
          * Modified applySubpath() from Obsidian's app.js so that 
-         * - it can interpret the `rect` parameter as FitR,
-         * - it supports `zoomToFitRect` setting,
-         * - it supports `dontFitWidthWhenOpenPDFLink` & `preserveCurrentLeftOffsetWhenOpenPDFLink` settings,
+         * - it doesn't fit the page width when opening a link,
          * - the `offset` & `rect` parameters can be parsed as float numbers, not integers,
          * - and it can handle `search` parameter.
          */
@@ -592,19 +452,11 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     if (params.has('search') && this.findBar) {
                         const query = params.get('search')!;
 
-                        const settings: Partial<PDFSearchSettings> = {};
-                        if (plugin.settings.searchLinkHighlightAll !== 'default') {
-                            settings.highlightAll = plugin.settings.searchLinkHighlightAll === 'true';
-                        }
-                        if (plugin.settings.searchLinkCaseSensitive !== 'default') {
-                            settings.caseSensitive = plugin.settings.searchLinkCaseSensitive === 'true';
-                        }
-                        if (plugin.settings.searchLinkMatchDiacritics !== 'default') {
-                            settings.matchDiacritics = plugin.settings.searchLinkMatchDiacritics === 'true';
-                        }
-                        if (plugin.settings.searchLinkEntireWord !== 'default') {
-                            settings.entireWord = plugin.settings.searchLinkEntireWord === 'true';
-                        }
+                        const settings: Partial<PDFSearchSettings> = {
+                            highlightAll: true,
+                            caseSensitive: true,
+                            entireWord: false,
+                        };
 
                         const parseSearchSettings = (key: keyof PDFSearchSettings) => {
                             const kebabKey = camelCaseToKebabCase(key);
@@ -635,40 +487,21 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
 
                         const page = _parseInt(params.get('page')!) ?? 1;
 
-                        let dest: [number, { name: string }, ...(number | null)[]] | null = null;
-
-                        // If `zootToFitRect === false`, it will be handled by 
-                        // `pdfjsViewer.scrollIntoView` inside `lib.highlight.viewer.highlightRect`.
-                        if (plugin.settings.zoomToFitRect && params.has('rect')) {
-                            const rect = params.get('rect')!.split(',').map(_parseFloat);
-                            if (rect.length === 4 && rect.every((n) => n !== null)) {
-                                dest = [page - 1, { name: 'FitR' }, ...rect];
-                            }
-                        }
-
-                        if (!dest) {
-                            if (params.has('offset')) {
-                                const offset = params.get('offset')!.split(',');
-                                const left = _parseFloat(offset[0]);
-                                const top = _parseFloat(offset[1]);
-                                const zoom = _parseFloat(offset[2]);
-                                dest = null === zoom
-                                    ? [page - 1, { name: 'FitBH' }, top]
-                                    : [page - 1, { name: 'XYZ' }, left, top, zoom];
-                            } else if (!this.opts.isEmbed // We need exclude embeds-likes (https://github.com/RyotaUshio/obsidian-pdf-plus/issues/137)
-                                && plugin.settings.dontFitWidthWhenOpenPDFLink) {
-                                // As per the PDF spec, a null value for left/top/zoom means "leave unchanged"
-                                // however, PDF.js doesn't seem to handle this correctly, so we need to pass in the current values explicitly.
-                                const pdfViewer = this.pdfViewer?.pdfViewer;
-                                const currentLocation = pdfViewer?._location;
-                                if (plugin.settings.preserveCurrentLeftOffsetWhenOpenPDFLink) {
-                                    dest = [page - 1, { name: 'XYZ' }, currentLocation?.left ?? null, null, null];
-                                } else {
-                                    dest = [page - 1, { name: 'XYZ' }, null, null, null];
-                                }
-                            } else {
-                                dest = [page - 1, { name: 'FitBH' }, null];
-                            }
+                        // A rectangle is scrolled into view by `lib.highlight.viewer.highlightRect`.
+                        let dest: [number, { name: string }, ...(number | null)[]];
+                        if (params.has('offset')) {
+                            const offset = params.get('offset')!.split(',');
+                            const left = _parseFloat(offset[0]);
+                            const top = _parseFloat(offset[1]);
+                            const zoom = _parseFloat(offset[2]);
+                            dest = null === zoom
+                                ? [page - 1, { name: 'FitBH' }, top]
+                                : [page - 1, { name: 'XYZ' }, left, top, zoom];
+                        } else if (!this.opts.isEmbed) { // We need exclude embeds-likes (https://github.com/RyotaUshio/obsidian-pdf-plus/issues/137)
+                            // Keep the current zoom instead of fitting the page width
+                            dest = [page - 1, { name: 'XYZ' }, null, null, null];
+                        } else {
+                            dest = [page - 1, { name: 'FitBH' }, null];
                         }
 
                         let highlight: PDFTextHighlight | PDFAnnotationHighlight | PDFRectHighlight | null = null;
@@ -753,7 +586,7 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
         getPageLinkAlias(old) {
             return function (this: PDFViewerChild, page: number): string {
                 if (this.file) {
-                    const alias = lib.copyLink.getDisplayText(this, undefined, this.file, page, lib.toSingleLine(activeWindow.getSelection()?.toString() ?? ''));
+                    const alias = lib.copyLink.getDisplayText(this, this.file, page, lib.toSingleLine(activeWindow.getSelection()?.toString() ?? ''));
                     if (alias) return alias;
                 }
 
@@ -768,42 +601,16 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                 let textDivFirst: HTMLElement | null = null;
 
                 if (textLayerInfo) {
-                    const textDivs = textLayerInfo.textDivs;
-                    const indexFirst = range[0][0];
-                    textDivFirst = textDivs[indexFirst];
-
-                    if (plugin.settings.trimSelectionEmbed
-                        && this.pdfViewer.isEmbed
-                        && this.pdfViewer.dom
-                        && !(plugin.settings.ignoreHeightParamInPopoverPreview
-                            && this.pdfViewer.dom.containerEl.parentElement?.matches('.hover-popover'))
-                    ) {
-                        const indexLast = range[1][0];
-                        const textDivLast = textDivs[indexLast];
-
-                        if (textDivFirst && textDivLast) {
-                            setTimeout(() => {
-                                const containerRect = this.pdfViewer.dom!.viewerContainerEl.getBoundingClientRect();
-                                const firstRect = textDivFirst!.getBoundingClientRect();
-                                const lastRect = textDivLast.getBoundingClientRect();
-                                const height = lastRect.bottom - firstRect.top + 2 * Math.abs(firstRect.top - containerRect.top);
-                                this.pdfViewer.setHeight(height);
-                            }, 100);
-                        }
-                    }
+                    textDivFirst = textLayerInfo.textDivs[range[0][0]];
                 }
 
-                if (!(plugin.settings.noTextHighlightsInEmbed && this.pdfViewer.isEmbed && !this.pdfViewer.dom?.containerEl.parentElement?.matches('.hover-popover'))) {
-                    old.call(this, page, range);
-                }
+                old.call(this, page, range);
 
                 if (textDivFirst) {
                     window.pdfjsViewer.scrollIntoView(textDivFirst, {
-                        top: - plugin.settings.embedMargin
+                        top: -50
                     }, true);
                 }
-
-                plugin.trigger('highlight', { type: 'selection', source: 'obsidian', pageNumber: page, child: this });
             };
         },
         highlightAnnotation(old) {
@@ -814,24 +621,8 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     return pageView.annotationLayer?.div.querySelector<HTMLElement>(`[data-annotation-id="${id}"]`);
                 };
 
-                if (plugin.settings.trimSelectionEmbed
-                    && this.pdfViewer.isEmbed
-                    && this.pdfViewer.dom
-                    && !(plugin.settings.ignoreHeightParamInPopoverPreview
-                        && this.pdfViewer.dom.containerEl.parentElement?.matches('.hover-popover'))
-                ) {
-                    setTimeout(() => {
-                        const el = getAnnotationEl();
-                        if (el) {
-                            const containerRect = this.pdfViewer.dom!.viewerContainerEl.getBoundingClientRect();
-                            const annotationRect = el.getBoundingClientRect();
-                            const height = annotationRect.bottom - annotationRect.top + 2 * Math.abs(annotationRect.top - containerRect.top);
-                            this.pdfViewer.setHeight(height);
-                        }
-                    }, 100);
-                }
-
-                if (!(plugin.settings.noAnnotationHighlightsInEmbed && this.pdfViewer.isEmbed && !this.pdfViewer.dom?.containerEl.parentElement?.matches('.hover-popover'))) {
+                // No annotation highlight in embeds, except in hover previews
+                if (!(this.pdfViewer.isEmbed && !this.pdfViewer.dom?.containerEl.parentElement?.matches('.hover-popover'))) {
                     old.call(this, page, id);
                 }
 
@@ -840,25 +631,16 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                 if (el) {
                     activeWindow.setTimeout(() => {
                         window.pdfjsViewer.scrollIntoView(el, {
-                            top: - plugin.settings.embedMargin
+                            top: -50
                         }, true);
                     });
                 }
-
-                plugin.trigger('highlight', { type: 'annotation', source: 'obsidian', pageNumber: page, child: this });
             };
         },
         clearTextHighlight(old) {
             return function (this: PDFViewerChild) {
-                if (plugin.settings.persistentTextHighlightsInEmbed && (this.pdfViewer?.isEmbed ?? this.opts.isEmbed)) {
-                    return;
-                }
-                old.call(this);
-            };
-        },
-        clearAnnotationHighlight(old) {
-            return function (this: PDFViewerChild) {
-                if (plugin.settings.persistentAnnotationHighlightsInEmbed && this.pdfViewer.isEmbed) {
+                // Text highlights in embeds persist
+                if (this.pdfViewer?.isEmbed ?? this.opts.isEmbed) {
                     return;
                 }
                 old.call(this);
@@ -884,125 +666,6 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                 const ret = old.call(this, annotationElement, ...args);
 
                 plugin.lastAnnotationPopupChild = this;
-                const { page, id } = lib.getAnnotationInfoFromAnnotationElement(annotationElement);
-
-                if (plugin.settings.renderMarkdownInStickyNote && this.file) {
-                    const contentEl = this.activeAnnotationPopupEl?.querySelector<HTMLElement>('.popupContent');
-                    if (contentEl) {
-                        contentEl.textContent = '';
-                        // we can use contentEl.textContent, but it has backslashes escaped
-                        lib.highlight.writeFile.getAnnotationContents(this.file, page, id)
-                            .then(async (markdown) => {
-                                if (!markdown) return;
-                                contentEl.addClass('markdown-rendered');
-                                if (!this.component) {
-                                    this.component = plugin.addChild(new Component());
-                                }
-                                await MarkdownRenderer.render(app, markdown, contentEl, '', this.component);
-                                hookInternalLinkMouseEventHandlers(app, contentEl, this.file?.path ?? '');
-                            });
-                    }
-                }
-
-                const modifyAnnotationPopup = (popupMetaEl: HTMLElement) => {
-                    popupMetaEl.createDiv('pdf-plus-annotation-icon-container', (iconContainerEl) => {
-                        // replace the copy button with a custom one
-                        const copyButtonEl = popupMetaEl?.querySelector<HTMLElement>('.clickable-icon:last-child');
-                        if (copyButtonEl) {
-                            copyButtonEl.remove(); // We need to remove the default event lisnter so we should use remove() instead of detach()
-
-                            iconContainerEl.createDiv('clickable-icon pdf-plus-copy-annotation-link', (iconEl) => {
-                                setIcon(iconEl, 'lucide-copy');
-                                setTooltip(iconEl, 'Copy link');
-                                iconEl.addEventListener('click', async () => {
-                                    const palette = lib.getColorPaletteAssociatedWithNode(popupMetaEl);
-                                    if (!palette) return;
-                                    const template = plugin.settings.copyCommands[palette.actionIndex].template;
-
-                                    lib.copyLink.copyLinkToAnnotation(this, false, { copyFormat: template }, page, id);
-
-                                    setIcon(iconEl, 'lucide-check');
-                                });
-                            });
-                        }
-
-                        // add edit button
-                        if (lib.isEditable(this)
-                            && plugin.settings.enableAnnotationContentEdit
-                            && PDFAnnotationEditModal.isSubtypeSupported(annotationElement.data.subtype)) {
-                            const subtype = annotationElement.data.subtype;
-                            iconContainerEl.createDiv('clickable-icon pdf-plus-edit-annotation', (editButtonEl) => {
-                                setIcon(editButtonEl, 'lucide-pencil');
-                                setTooltip(editButtonEl, 'Edit');
-                                editButtonEl.addEventListener('click', async () => {
-                                    if (this.file) {
-                                        PDFAnnotationEditModal
-                                            .forSubtype(subtype, plugin, this.file, page, id)
-                                            .open();
-                                    }
-                                });
-                            });
-                        }
-
-                        // add delete button
-                        if (lib.isEditable(child) && plugin.settings.enableAnnotationDeletion) {
-                            iconContainerEl.createDiv('clickable-icon pdf-plus-delete-annotation', (deleteButtonEl) => {
-                                setIcon(deleteButtonEl, 'lucide-trash');
-                                setTooltip(deleteButtonEl, 'Delete');
-                                deleteButtonEl.addEventListener('click', async () => {
-                                    if (this.file) {
-                                        new PDFAnnotationDeleteModal(plugin, this.file, page, id)
-                                            .openIfNeccessary();
-                                    }
-                                });
-                            });
-                        }
-                    });
-
-                    popupMetaEl.addEventListener('contextmenu', (evt) => {
-                        new Menu()
-                            .addItem((item) => {
-                                item.setTitle('Customize...')
-                                    .setIcon('lucide-settings')
-                                    .onClick(() => {
-                                        plugin.openSettingTab().scrollToHeading('annot');
-                                    });
-                            })
-                            .showAtMouseEvent(evt);
-                        evt.preventDefault();
-                    });
-                };
-
-                if (Platform.isPhone) {
-                    const observer = new MutationObserver((mutations, observer) => {
-                        for (const mutation of mutations) {
-                            for (const node of mutation.addedNodes) {
-                                if (node.instanceOf(HTMLElement) && node.matches('div.modal-container.pdf-annotation-modal')) {
-                                    const popupMetaEl = node.querySelector<HTMLElement>('.popupMeta');
-                                    if (popupMetaEl) {
-                                        modifyAnnotationPopup(popupMetaEl);
-                                        observer.disconnect();
-                                        return;
-                                    }
-                                }
-                            }
-                        }
-                    });
-                    activeWindow.setTimeout(() => observer.observe(activeDocument.body, {
-                        childList: true,
-                    }));
-                    activeWindow.setTimeout(() => observer.disconnect(), 1000);
-                } else {
-                    const popupMetaEl = this.activeAnnotationPopupEl?.querySelector<HTMLElement>('.popupMeta');
-                    if (popupMetaEl) modifyAnnotationPopup(popupMetaEl);
-                }
-
-                if (plugin.settings.annotationPopupDrag && this.activeAnnotationPopupEl && this.file) {
-                    const el = this.activeAnnotationPopupEl;
-                    const file = this.file;
-                    registerAnnotationPopupDrag(plugin, el, this, file, page, id);
-                    el.addClass('pdf-plus-draggable');
-                }
 
                 return ret;
             };
@@ -1015,88 +678,19 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
         },
         onContextMenu(old) {
             return async function (evt: MouseEvent): Promise<void> {
-                if (Platform.isPhone) return;
-                if (Platform.isTablet && !plugin.settings.showContextMenuOnTablet) return;
-
-                if (!plugin.settings.replaceContextMenu) {
-                    return await old.call(this, evt);
-                }
-
+                if (Platform.isMobile) return;
                 onContextMenu(plugin, this, evt);
             };
         },
         onMobileCopy(old) {
             return function (this: PDFViewerChild, evt: ClipboardEvent, pageView: PDFPageView) {
-                switch (plugin.settings.mobileCopyAction) {
-                    case 'text':
-                        onCopy(evt);
-                        return;
-                    case 'pdf-plus':
-                        setTimeout(() => lib.commands.copyLink(false));
-                        return;
-                    case 'obsidian':
-                        return old.call(this, evt, pageView);
-                }
-            };
-        },
-        onThumbnailContextMenu(old) {
-            return function (this: PDFViewerChild, evt: MouseEvent) {
-                if (!plugin.settings.thumbnailContextMenu) {
-                    return old.call(this, evt);
-                }
-
-                onThumbnailContextMenu(plugin, this, evt);
-            };
-        },
-        getTextByRect(old) {
-            return function (this: PDFViewerChild, pageView: PDFPageView, rect: Rect) {
-                let text = '';
-
-                const textLayer = pageView.textLayer;
-                const textLayerInfo = textLayer && getTextLayerInfo(textLayer);
-                if (textLayerInfo) {
-                    const { textContentItems: items, textDivs: divs } = textLayerInfo;
-                    const [left, bottom, right, top] = rect;
-
-                    for (let index = 0; index < items.length; index++) {
-                        const item = items[index];
-
-                        if (item.chars && item.chars.length) {
-                            // This block is taken from app.js.
-                            for (let offset = 0; offset < item.chars.length; offset++) {
-                                const char = item.chars[offset];
-
-                                const xMiddle = (char.r[0] + char.r[2]) / 2;
-                                const yMiddle = (char.r[1] + char.r[3]) / 2;
-
-                                if (left <= xMiddle && xMiddle <= right && bottom <= yMiddle && yMiddle <= top) {
-                                    text += char.u;
-                                }
-                            }
-                        } else if (divs && divs[index]) {
-                            // This block is introduced by PDF++.
-                            // If the text is not split into chars, we need to manually measure
-                            // the bounding box of each character.
-                            for (const { char, rect } of getCharactersWithBoundingBoxesInPDFCoords(pageView, divs[index])) {
-                                const xMiddle = (rect[0] + rect[2]) / 2;
-                                const yMiddle = (rect[1] + rect[3]) / 2;
-
-                                if (left <= xMiddle && xMiddle <= right && bottom <= yMiddle && yMiddle <= top) {
-                                    text += char;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                return text;
+                onCopy(evt);
             };
         },
     }));
 
+    /** Copy the selected text as a single line. */
     const onCopy = (evt: ClipboardEvent) => {
-        if (!plugin.settings.copyAsSingleLine) return;
-
         const dataTransfer = evt.clipboardData;
         if (!dataTransfer) return;
 
@@ -1108,64 +702,15 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
     };
 };
 
-/** Monkey-patch ObsidianViewer so that it can open external PDF files. */
-const patchObsidianViewer = (plugin: PDFPlus, pdfViewer: ObsidianViewer) => {
-    // What this prototype actually is will change depending on the Obsidian version.
-    // 
-    // In Obsidian v1.7.7 or earlier, `pdfViewer` is an instance of the `ObsidianViewer` (which is a class).
-    // Therefore, `prototype` is the prototype of the `ObsidianViewer` class, that is
-    // `Object.getPrototypeOf(pdfViewer) === pdfViewer.constructor.prototype === window.pdfjsViewer.ObsidianViewer.prototype`.
-    //
-    // In Obsidian v1.8.0 or later, `pdfViewer` is a raw object whose prototype is `PDFViewerApplication`.
-    // `PDFViewerApplication` was a class (the base class of `ObsidianViewer`) in the previous versions,
-    // but it is now a raw object. Therefore, `prototype` is the `PDFViewerApplication` object itself, that is
-    // `Object.getPrototypeOf(pdfViewer) === window.pdfjsViewer.PDFViewerApplication`.
-    //
-    // See the docstring of the `ObsidianViewer` interface for more details.
-    const prototype = Object.getPrototypeOf(pdfViewer);
-
-    plugin.register(around(prototype, {
-        open(old) {
-            return async function (this: ObsidianViewer, args: any) {
-                if (this.pdfPlusRedirect) {
-                    const { from, to } = this.pdfPlusRedirect;
-                    const url = args.url;
-                    if (typeof url === 'string'
-                        && url.startsWith(from) // on desktop, Vault.getResourcePath() returns a path with a query string like "?1629350400000"
-                    ) {
-                        args.url = to;
-                    }
-                }
-
-                delete this.pdfPlusRedirect;
-
-                return await old.call(this, args);
-            };
-        },
-        load(old) {
-            return function (this: ObsidianViewer, doc: PDFDocumentProxy, ...args: any[]) {
-                const callbacks = this.pdfPlusCallbacksOnDocumentLoaded;
-                if (callbacks) {
-                    for (const callback of callbacks) {
-                        callback(doc);
-                    }
-                }
-                delete this.pdfPlusCallbacksOnDocumentLoaded;
-
-                return old.call(this, doc, ...args);
-            };
-        }
-    }));
-};
-
 const patchAppOptions = (plugin: PDFPlus) => {
     plugin.register(around(window.pdfjsViewer.AppOptions, {
         get(old) {
             return function (...args: any[]) {
                 const name = args[0];
-                if (['defaultZoomValue', 'scrollModeOnLoad', 'spreadModeOnLoad'].includes(name)) {
-                    return plugin.settings[name as keyof PDFPlusSettings];
-                }
+                // Fit the page width, scroll vertically, no spreads
+                if (name === 'defaultZoomValue') return 'page-width';
+                if (name === 'scrollModeOnLoad') return ScrollMode.VERTICAL;
+                if (name === 'spreadModeOnLoad') return SpreadMode.NONE;
                 return old.apply(this, args);
             };
         },

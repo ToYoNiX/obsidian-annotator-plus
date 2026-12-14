@@ -52,10 +52,6 @@ export class BidirectionalMultiValuedMap<Key, Value> {
         return this.keyToValues.get(key) ?? new Set();
     }
 
-    getKeys(value: Value): Set<Key> {
-        return this.valueToKeys.get(value) ?? new Set();
-    }
-
     delete(key: Key) {
         const values = this.keyToValues.get(key);
         if (values) {
@@ -90,10 +86,6 @@ export class BidirectionalMultiValuedMap<Key, Value> {
 
     has(key: Key) {
         return this.keyToValues.has(key) && this.keyToValues.get(key)!.size > 0;
-    }
-
-    hasValue(value: Value) {
-        return this.valueToKeys.has(value) && this.valueToKeys.get(value)!.size > 0;
     }
 
     keys() {

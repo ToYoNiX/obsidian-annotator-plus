@@ -3,24 +3,6 @@
  * This module must not import anything from 'obsidian' so that it can be tested in isolation.
  */
 
-export type AnnotationHeadingCreation = 'end' | 'start' | 'never';
-export type AnnotationInsertPosition = 'bottom' | 'top' | 'page';
-
-export interface InsertUnderHeadingOptions {
-    /** The heading line, e.g. `## Annotations`. A missing `#` prefix is treated as `## `. */
-    heading: string;
-    /** What to do when the heading does not exist in the note. */
-    createHeading: AnnotationHeadingCreation;
-    /** Where to put the block inside the section. */
-    position: AnnotationInsertPosition;
-    /** Keep a blank line between adjacent blocks. Required for callouts not to be merged. */
-    blankLineBetweenBlocks: boolean;
-    /** Used when `position` is `'page'`: the page number of the new block. */
-    page?: number;
-    /** Used when `position` is `'page'`: returns the page number an existing block refers to, or null if unknown. */
-    getPageOfBlock?: (block: string) => number | null;
-}
-
 export interface InsertUnderHeadingResult {
     data: string;
     /** Whether the heading had to be created. */
@@ -112,70 +94,33 @@ function insertLinesAt(lines: string[], index: number, block: string[], options:
     return firstLine;
 }
 
-export function insertUnderHeading(data: string, block: string, options: InsertUnderHeadingOptions): InsertUnderHeadingResult | null {
+/**
+ * Appends `block` to the end of the section under `heading`, keeping a blank line between blocks
+ * (adjacent callouts would merge otherwise). If the heading is missing, it is created at the end of the note.
+ */
+export function insertUnderHeading(data: string, block: string, heading: string): InsertUnderHeadingResult {
     const blockLines = block.replace(/\r\n/g, '\n').replace(/\s+$/, '').split('\n');
     const lines = data.split('\n');
-    const section = findSection(lines, options.heading);
+    const section = findSection(lines, heading);
 
     if (!section) {
-        if (options.createHeading === 'never') return null;
-
-        const headingLine = normalizeHeadingSetting(options.heading);
-
-        if (options.createHeading === 'start') {
-            const bodyStart = getBodyStartLine(lines);
-            const toInsert = [headingLine, ...blockLines];
-            if (!isBlank(lines[bodyStart]) && bodyStart < lines.length) toInsert.push('');
-            lines.splice(bodyStart, 0, ...toInsert);
-            return { data: lines.join('\n'), createdHeading: true, line: bodyStart + 1 };
-        }
-
-        // 'end': only append, never touch the existing content
+        // Only append, never touch the existing content
         let prefix = data;
         if (prefix && !prefix.endsWith('\n')) prefix += '\n';
         if (prefix.trim() && !prefix.endsWith('\n\n')) prefix += '\n';
         const line = prefix.split('\n').length; // the heading goes on line `length - 1`, the block right after
-        return { data: prefix + headingLine + '\n' + blockLines.join('\n') + '\n', createdHeading: true, line };
+        return { data: prefix + normalizeHeadingSetting(heading) + '\n' + blockLines.join('\n') + '\n', createdHeading: true, line };
     }
 
     const { headingLine, endLine } = section;
 
-    // The last non-blank line of the section
-    let lastContentLine = endLine - 1;
-    while (lastContentLine > headingLine && isBlank(lines[lastContentLine])) lastContentLine--;
+    // Right after the last non-blank line of the section
+    let index = endLine;
+    while (index > headingLine + 1 && isBlank(lines[index - 1])) index--;
 
-    let index: number;
-
-    if (options.position === 'top') {
-        index = headingLine + 1;
-        while (index <= lastContentLine && isBlank(lines[index])) index++;
-        if (index > lastContentLine) index = headingLine + 1;
-    } else {
-        index = lastContentLine + 1;
-
-        if (options.position === 'page' && typeof options.page === 'number' && options.getPageOfBlock) {
-            // Split the section into blocks separated by blank lines and find the first block that comes after the new one
-            let start = headingLine + 1;
-            while (start <= lastContentLine) {
-                while (start <= lastContentLine && isBlank(lines[start])) start++;
-                if (start > lastContentLine) break;
-                let end = start;
-                while (end + 1 <= lastContentLine && !isBlank(lines[end + 1])) end++;
-                const page = options.getPageOfBlock(lines.slice(start, end + 1).join('\n'));
-                if (page !== null && page > options.page) {
-                    index = start;
-                    break;
-                }
-                start = end + 1;
-            }
-        }
-    }
-
-    const afterHeading = index === headingLine + 1;
     const line = insertLinesAt(lines, index, blockLines, {
-        blankBefore: options.blankLineBetweenBlocks && !afterHeading,
-        // Always keep the next heading separated from the block; keep blocks separated if requested
-        blankAfter: index >= endLine || options.blankLineBetweenBlocks,
+        blankBefore: index !== headingLine + 1,
+        blankAfter: true,
     });
 
     return { data: lines.join('\n'), createdHeading: false, line };

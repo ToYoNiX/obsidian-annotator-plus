@@ -1,4 +1,4 @@
-import { Component, TFile, SectionCache, Reference } from 'obsidian';
+import { Component, TFile, Reference } from 'obsidian';
 
 import PDFPlus from 'main';
 import { MutationObservingChild, getSubpathWithoutHash, isMouseEventExternal, isTargetHTMLElement } from 'utils';
@@ -21,7 +21,7 @@ export class BacklinkPanePDFManager extends PDFPlusComponent {
         this.renderer = renderer;
         this.file = file;
         this.pageTracker = new BacklinkPanePDFPageTracker(plugin, renderer, file);
-        this.isTrackingPage = plugin.settings.filterBacklinksByPageDefault;
+        this.isTrackingPage = true;
     }
 
     onload() {
@@ -37,7 +37,6 @@ export class BacklinkPanePDFManager extends PDFPlusComponent {
 
         this.registerDomEvent(this.renderer.backlinkDom.el, 'mouseover', (evt) => {
             this.processBacklinkVisualizerDomForEvent(evt, (backlinkItemEl, visDoms, cache, viewer) => {
-                if (!this.settings.highlightOnHoverBacklinkPane) return;
 
                 if (!isMouseEventExternal(evt, backlinkItemEl)) return;
 
@@ -108,53 +107,24 @@ export class BacklinkPanePDFManager extends PDFPlusComponent {
         const fileDom = backlinkDom.getResult(sourceFile);
         if (!fileDom) return null;
 
-        // reliable check than app.plugins.enabledPlugins.has('better-search-views')
-        // because Better Search Views does not properly load or unload without reloading the app
-        const isBetterSearchViewsEnabled = !!fileDom.childrenEl.querySelector('.better-search-views-tree');
+        const itemDoms = fileDom?.vChildren.children;
+        if (!itemDoms) return null;
 
-        if (!isBetterSearchViewsEnabled) {
-            const itemDoms = fileDom?.vChildren.children;
-            if (!itemDoms) return null;
-
-            const itemDom = itemDoms.find((itemDom) => {
-                // contents
-                if ('position' in refCache) {
-                    return itemDom.start <= refCache.position.start.offset && refCache.position.end.offset <= itemDom.end;
-                }
-
-                // properties
-                for (const match of itemDom.matches) {
-                    return 'key' in match && match.key === refCache.key;
-                }
-
-                return false;
-            });
-
-            return itemDom?.el ?? null;
-        } else {
-            // Better Search Views destroys fileDom.vChildren!! So we have to take a detour.
-            const cache = this.app.metadataCache.getFileCache(sourceFile);
-            if (!cache?.sections) return null;
-
-            // Better Search View does not affect the fileDom when it contains properties matches.
-            if (!('position' in refCache)) return null;
-
-            const sectionsContainingBacklinks = new Set<SectionCache>();
-            for (const [start, end] of fileDom.result.content) {
-                const sec = cache.sections.find(sec => sec.position.start.offset <= start && end <= sec.position.end.offset);
-                if (sec) {
-                    sectionsContainingBacklinks.add(sec);
-                    if (start === refCache.position.start.offset && refCache.position.end.offset === end) {
-                        break;
-                    }
-                }
+        const itemDom = itemDoms.find((itemDom) => {
+            // contents
+            if ('position' in refCache) {
+                return itemDom.start <= refCache.position.start.offset && refCache.position.end.offset <= itemDom.end;
             }
 
-            const index = sectionsContainingBacklinks.size - 1;
-            if (index === -1) return null;
+            // properties
+            for (const match of itemDom.matches) {
+                return 'key' in match && match.key === refCache.key;
+            }
 
-            return fileDom?.childrenEl.querySelectorAll<HTMLElement>('.search-result-file-match')[index] ?? null;
-        }
+            return false;
+        });
+
+        return itemDom?.el ?? null;
     }
 
     processBacklinkVisualizerDomForEvent(evt: MouseEvent, callback: (backlinkItemEl: HTMLElement, visualizerEls: Set<HTMLElement>, cache: PDFBacklinkCache, viewer: PDFViewerComponent) => void) {
@@ -278,9 +248,6 @@ export class BacklinkPanePDFPageTracker extends PDFPlusComponent {
         const subpath = getSubpathWithoutHash(linkCache.link);
         const params = new URLSearchParams(subpath);
         if (params.has('page')) {
-            if (!this.settings.showBacklinkToPage) {
-                if (!params.has('selection') && !params.has('annotation') && !params.has('offset') && !params.has('rect')) return false;
-            }
             const page = +params.get('page')!;
             return page === pageNumber;
         }

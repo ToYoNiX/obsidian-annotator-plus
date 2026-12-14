@@ -1,41 +1,13 @@
-import { HoverParent, MarkdownView, OpenViewState, PaneType, Platform, Pos, TFile, View, WorkspaceItem, WorkspaceLeaf, WorkspaceSidedock, WorkspaceSplit, WorkspaceTabs, parseLinktext, requireApiVersion } from 'obsidian';
+import { MarkdownView, OpenViewState, PaneType, Platform, Pos, TFile, View, WorkspaceLeaf, WorkspaceSidedock, WorkspaceSplit, WorkspaceTabs, parseLinktext, requireApiVersion } from 'obsidian';
 
 import { PDFPlusLibSubmodule } from './submodule';
 import { BacklinkView, CanvasView, ExcalidrawView, PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent } from 'typings';
 
 
-// Split right, left, down, or up
-export type FineGrainedSplitDirection = 'right' | 'left' | 'down' | 'up';
-export type SidebarType = 'right-sidebar' | 'left-sidebar';
-export type ExtendedPaneType =
-    Exclude<PaneType, 'split'> | '' // An empty string means the same as false (= current tab)
-    | FineGrainedSplitDirection
-    | SidebarType;
-
-
-export function isPaneType(arg: string): arg is PaneType {
-    return ['tab', 'split', 'window'].contains(arg);
-}
-
-export function isFineGrainedSplitDirection(arg: string): arg is FineGrainedSplitDirection {
-    return ['right', 'left', 'down', 'up'].contains(arg);
-}
-
-export function isSidebarType(arg: string): arg is SidebarType {
-    return ['right-sidebar', 'left-sidebar'].contains(arg);
-}
-
-export function isExtendedPaneType(arg: string): arg is ExtendedPaneType {
-    return ['', 'tab', 'window'].contains(arg) || isFineGrainedSplitDirection(arg) || isSidebarType(arg);
-}
-
-
 export class WorkspaceLib extends PDFPlusLibSubmodule {
-    hoverEditor: HoverEditorLib;
 
     constructor(...args: ConstructorParameters<typeof PDFPlusLibSubmodule>) {
         super(...args);
-        this.hoverEditor = new HoverEditorLib(...args);
     }
 
     iteratePDFViews(callback: (view: PDFView) => any): void {
@@ -47,13 +19,6 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
 
     iterateBacklinkViews(cb: (view: BacklinkView) => any): void {
         this.app.workspace.getLeavesOfType('backlink').forEach((leaf) => cb(leaf.view as BacklinkView));
-    }
-
-    iterateCanvasViews(callback: (view: CanvasView) => any): void {
-        this.app.workspace.iterateAllLeaves((leaf) => {
-            const view = leaf.view;
-            if (this.lib.isCanvasView(view)) callback(view);
-        });
     }
 
     iteratePDFEmbeds(callback: (embed: PDFEmbed) => any): void {
@@ -132,26 +97,13 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
         return this.getExistingLeafForFile(file);
     }
 
-    getActiveGroupLeaves() {
-        // I belive using `activeLeaf` is inevitable here.
-        const activeGroup = this.app.workspace.activeLeaf?.group;
-        if (!activeGroup) return null;
-
-        return this.app.workspace.getGroupLeaves(activeGroup);
-    }
-
     async openMarkdownLinkFromPDF(linktext: string, sourcePath: string, paneType: PaneType | boolean, position?: { pos: Pos } | { line: number }) {
         let markdownLeaf: WorkspaceLeaf | undefined;
 
         if (paneType) {
             markdownLeaf = this.app.workspace.getLeaf(paneType);
         } else {
-            // first handle the sidebar case
-            if (isSidebarType(this.settings.paneTypeForFirstMDLeaf) && this.settings.alwaysUseSidebar) {
-                markdownLeaf = this.getMarkdownLeafInSidebar(this.settings.paneTypeForFirstMDLeaf);
-            } else {
-                markdownLeaf = this.getMarkdownLeafForLinkFromPDF(linktext, sourcePath);
-            }
+            markdownLeaf = this.getMarkdownLeafForLinkFromPDF(linktext, sourcePath);
         }
 
         // Note: at this point, `markdownLeaf.view` might be a defered view.
@@ -173,35 +125,19 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
             }
 
             openViewState.eState.scroll = openViewState.eState.line;
-            openViewState.eState.focus = !this.settings.dontActivateAfterOpenMD;
+            openViewState.eState.focus = false;
         }
-        // Ignore the "dontActivateAfterOpenMD" option when opening a link in a tab in the same split as the current tab
+        // Keep the PDF active, unless the note opens in a tab in the same split as the current tab
         // I believe using activeLeaf (which is deprecated) is inevitable here
         if (!(markdownLeaf.parentSplit instanceof WorkspaceTabs
             && markdownLeaf.parentSplit === this.app.workspace.activeLeaf?.parentSplit)) {
-            openViewState.active = !this.plugin.settings.dontActivateAfterOpenMD;
+            openViewState.active = false;
         }
 
         await markdownLeaf.openLinkText(linktext, sourcePath, openViewState);
         await this.revealLeaf(markdownLeaf);
 
         return;
-    }
-
-    /**
-     * Get a leaf to open a markdown file in. The leaf can be an existing one or a new one,
-     * depending on the user preference and the current state of the workspace.
-     * 
-     * Note that the returned leaf might contain a deferred view, so it is not guaranteed
-     * that `leaf.view` is an instance of `MarkdownView`.
-     */
-    getMarkdownLeafInSidebar(sidebarType: SidebarType) {
-        if (this.settings.singleMDLeafInSidebar) {
-            return this.lib.workspace.getExistingMarkdownLeafInSidebar(sidebarType)
-                ?? this.lib.workspace.getNewLeafInSidebar(sidebarType);
-        } else {
-            return this.lib.workspace.getNewLeafInSidebar(sidebarType);
-        }
     }
 
     /**
@@ -231,11 +167,6 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
             // `instanceof MarkdownView` in order to ensure a leaf with a deferred markdown views
             // are also caught.
             if (leaf.view.getViewType() === 'markdown') {
-                const root = leaf.getRoot();
-                for (const split of this.settings.ignoreExistingMarkdownTabIn) {
-                    if (root === this.app.workspace[split]) return;
-                }
-
                 if (leaf.parentSplit instanceof WorkspaceTabs) {
                     const sharesSameTabParentWithThePDF = leaf.parentSplit.children.some((item) => {
                         if (item instanceof WorkspaceLeaf && item.view.getViewType() === 'pdf') {
@@ -260,82 +191,19 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
         });
 
         if (!markdownLeaf) {
-            if (isSidebarType(this.settings.paneTypeForFirstMDLeaf)
-                && this.settings.singleMDLeafInSidebar
-                && markdownLeafParent
-                && this.isInSidebar(markdownLeafParent)) {
-                markdownLeaf = this.getExistingMarkdownLeafInSidebar(this.settings.paneTypeForFirstMDLeaf)
-                    ?? this.lib.workspace.getNewLeafInSidebar(this.settings.paneTypeForFirstMDLeaf);
-            } else {
-                markdownLeaf = markdownLeafParent
-                    ? this.app.workspace.createLeafInParent(markdownLeafParent, -1)
-                    : this.getLeaf(this.plugin.settings.paneTypeForFirstMDLeaf);
-            }
+            markdownLeaf = markdownLeafParent
+                ? this.app.workspace.createLeafInParent(markdownLeafParent, -1)
+                : this.getLeafOnTheRight();
         }
 
         return markdownLeaf;
     }
 
-    isInSidebar(item: WorkspaceItem): boolean {
-        const root = item.getRoot();
-        return root === this.app.workspace.rightSplit || root === this.app.workspace.leftSplit;
-    }
-
-    getLeaf(paneType: ExtendedPaneType | boolean): WorkspaceLeaf {
-        if (paneType === '') paneType = false;
-        if (typeof paneType === 'boolean' || isPaneType(paneType)) {
-            return this.app.workspace.getLeaf(paneType as PaneType | boolean);
-        }
-        if (isFineGrainedSplitDirection(paneType)) {
-            return this.getLeafBySplit(paneType as FineGrainedSplitDirection);
-        }
-        return this.getLeafInSidebar(paneType as SidebarType);
-    }
-
-    getLeafBySplit(direction: FineGrainedSplitDirection): WorkspaceLeaf {
+    /** A new leaf made by splitting the most recent leaf to the right. */
+    getLeafOnTheRight(): WorkspaceLeaf {
         const leaf = this.app.workspace.getMostRecentLeaf();
-        if (leaf) {
-            if (['right', 'left'].contains(direction)) {
-                return this.app.workspace.createLeafBySplit(leaf, 'vertical', direction === 'left');
-            } else if (['down', 'up'].contains(direction)) {
-                return this.app.workspace.createLeafBySplit(leaf, 'horizontal', direction === 'up');
-            }
-        }
+        if (leaf) return this.app.workspace.createLeafBySplit(leaf, 'vertical', false);
         return this.app.workspace.createLeafInParent(this.app.workspace.rootSplit, 0);
-    }
-
-    getLeafInSidebar(sidebarType: SidebarType): WorkspaceLeaf {
-        return this.getNewLeafInSidebar(sidebarType);
-    }
-
-    /**
-     * Get an existing leaf that is opened a markdown file in the sidebar
-     * specified by `sidebarType`, if any.
-     * Note that the returned leaf can contain a deferred view, so it is not guaranteed
-     * that `leaf.view` is an instance of `MarkdownView`.
-     */
-    getExistingMarkdownLeafInSidebar(sidebarType: SidebarType): WorkspaceLeaf | null {
-        let sidebarLeaf: WorkspaceLeaf | undefined;
-        const root = sidebarType === 'right-sidebar'
-            ? this.app.workspace.rightSplit
-            : this.app.workspace.leftSplit;
-
-        this.app.workspace.iterateAllLeaves((leaf) => {
-            if (sidebarLeaf || leaf.getRoot() !== root) return;
-
-            // Don't use `instanceof MarkdownView` here because the view might be a deferred view.
-            if (leaf.view.getViewType() === 'markdown') sidebarLeaf = leaf;
-        });
-
-        return sidebarLeaf ?? null;
-    }
-
-    getNewLeafInSidebar(sidebarType: SidebarType): WorkspaceLeaf {
-        const leaf = sidebarType === 'right-sidebar'
-            ? this.app.workspace.getRightLeaf(false)
-            : this.app.workspace.getLeftLeaf(false);
-        if (!leaf) throw new Error('No sidebar leaf found');
-        return leaf;
     }
 
     /**
@@ -387,8 +255,7 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
 
             if (this.lib.isPDFView(view)) {
                 view.viewer.then((child) => {
-                    const duration = this.plugin.settings.highlightDuration;
-                    this.lib.highlight.viewer.highlightSubpath(child, duration);
+                    this.lib.highlight.viewer.highlightSubpath(child, 0.75);
                 });
             }
         });
@@ -399,7 +266,7 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
      * 
      * @param linktext A link text to a PDF file.
      * @param sourcePath 
-     * @param openViewState `active` will be overwritten acccording to `this.plugin.settings.dontActivateAfterOpenPDF`.
+     * @param openViewState `active` will be overwritten to keep the current tab active.
      * @param targetFile If provided, it must be the target PDF file that the link points to.
      * @returns An object containing a boolean value indicating whether a tab with the target PDF file already exists and a promise that resolves when the link is opened.
      */
@@ -413,17 +280,11 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
         const sameFileLeaf = this.getExistingLeafForPDFFile(targetFile);
         if (!sameFileLeaf) return { exists: false, promise: Promise.resolve() };
 
-
-        // Ignore the "dontActivateAfterOpenPDF" option when opening a link in a tab in the same split as the current tab
+        // Keep the current tab active, unless the PDF is in a tab in the same split as the current tab
         // I believe using activeLeaf (which is deprecated) is inevitable here
         if (!(sameFileLeaf.parentSplit instanceof WorkspaceTabs && sameFileLeaf.parentSplit === this.app.workspace.activeLeaf?.parentSplit)) {
             openViewState = openViewState ?? {};
-            openViewState.active = !this.settings.dontActivateAfterOpenPDF;
-        }
-
-        if (sameFileLeaf.isVisible() && this.settings.highlightExistingTab) {
-            sameFileLeaf.containerEl.addClass('pdf-plus-link-opened', 'is-highlighted');
-            setTimeout(() => sameFileLeaf.containerEl.removeClass('pdf-plus-link-opened', 'is-highlighted'), this.settings.existingTabHighlightDuration * 1000);
+            openViewState.active = false;
         }
 
         const promise = this.openPDFLinkTextInLeaf(sameFileLeaf, linktext, sourcePath, openViewState);
@@ -475,26 +336,6 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
         return this.getExistingLeafForFile(file);
     }
 
-    isMarkdownFileOpened(file: TFile): boolean {
-        return !!this.getExistingLeafForMarkdownFile(file);
-    }
-
-    registerHideSidebar(leaf: WorkspaceLeaf) {
-        const root = leaf.getRoot();
-        // "if (root instanceof WorkspaceSidedock || root instanceof WorkspaceMobileDrawer)"
-        // causes the following error: TypeError: Right-hand side of 'instanceof' is not an object.
-        // The following is a workaround for this problem.
-        if (root === this.app.workspace.leftSplit || root === this.app.workspace.rightSplit) {
-            const sidebar = root as (typeof this.app.workspace.leftSplit | typeof this.app.workspace.rightSplit);
-            const eventRef = this.app.workspace.on('active-leaf-change', (anotherLeaf) => {
-                if (anotherLeaf && anotherLeaf.getRoot() !== sidebar) {
-                    sidebar.collapse();
-                    this.app.workspace.offref(eventRef);
-                }
-            });
-        }
-    }
-
     /**
      * Returns the path of the file opened in the given view.
      * This method ensures that it works even if the view is a `DeferredView`.
@@ -514,79 +355,6 @@ export class WorkspaceLib extends PDFPlusLibSubmodule {
     async ensureViewLoaded(leaf: WorkspaceLeaf): Promise<void> {
         if (requireApiVersion('1.7.2')) {
             await leaf.loadIfDeferred();
-        }
-    }
-}
-
-
-/**
- * We could have use Hover Editor's internal APIs such as `spawnPopover` and `activePopovers`,
- * but it's better to use the public APIs if possible.
- */
-class HoverEditorLib extends PDFPlusLibSubmodule {
-
-    get hoverEditorPlugin() {
-        return this.app.plugins.plugins['obsidian-hover-editor'] ?? null;
-    }
-
-    get waitTime() {
-        // @ts-ignore
-        return this.hoverEditorPlugin?.settings.triggerDelay;
-    }
-
-    isHoverEditorLeaf(leaf: WorkspaceLeaf): boolean {
-        return leaf.containerEl.closest('.popover.hover-popover.hover-editor') !== null;
-    }
-
-    async createNewHoverEditorLeaf(hoverParent: HoverParent, targetEl: HTMLElement | null, linktext: string, sourcePath: string, state?: any): Promise<WorkspaceLeaf | null> {
-        if (!this.hoverEditorPlugin) return null;
-
-        return new Promise<WorkspaceLeaf | null>((resolve) => {
-            const eventRef = this.app.workspace.on('active-leaf-change', (leaf) => {
-                if (leaf && this.isHoverEditorLeaf(leaf)) {
-                    this.app.workspace.offref(eventRef);
-                    resolve(leaf);
-                }
-            });
-
-            this.app.workspace.trigger('link-hover', hoverParent, targetEl, linktext, sourcePath, state);
-
-            window.setTimeout(() => {
-                this.app.workspace.offref(eventRef);
-                resolve(null);
-            }, (this.waitTime ?? 300) + 300);
-        });
-    }
-
-    iterateHoverEditorLeaves(callback: (leaf: WorkspaceLeaf) => any): void {
-        this.app.workspace.iterateAllLeaves((leaf) => {
-            if (this.isHoverEditorLeaf(leaf)) callback(leaf);
-        });
-    }
-
-    getHoverEditorForLeaf(leaf: WorkspaceLeaf) {
-        return this.hoverEditorPlugin?.activePopovers
-            .find((popover) => popover.hoverEl.contains(leaf.containerEl)) ?? null;
-    }
-
-    postProcessHoverEditorLeaf(leaf: WorkspaceLeaf): void {
-        if (this.isHoverEditorLeaf(leaf)) {
-            const popover = this.getHoverEditorForLeaf(leaf);
-
-            if (popover) {
-                // ensure the hover editor is not minimized
-                if (popover.hoverEl.hasClass('is-minimized')) popover.toggleMinimized();
-
-                // make the hover editor "ephemeral"
-                if (this.settings.closeHoverEditorWhenLostFocus) {
-                    const eventRef = this.app.workspace.on('active-leaf-change', (anotherLeaf) => {
-                        if (anotherLeaf !== leaf) {
-                            popover.hide();
-                            this.app.workspace.offref(eventRef);
-                        }
-                    });
-                }
-            }
         }
     }
 }
