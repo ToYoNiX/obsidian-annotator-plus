@@ -35,7 +35,7 @@ There are four:
 - **Heading:** the section the annotations go under. The default is `## Annotations`. It's created at the end of the note if it's missing.
 - **Default color:** the color selected in the toolbar when you open a PDF.
 
-Everything else from PDF++ runs with its default behavior: backlink highlights in the PDF, hover previews, the outline and thumbnails, and so on. Its menus, extra toolbar buttons, ribbon icons and settings pages are gone.
+The parts of PDF++ that make annotating work are kept, with their default behavior: the highlights of your annotations in the PDF (right-click one to change its color), hover previews, opening a link at the passage it points to, and the viewer commands (outline, thumbnails, zoom, fit, go to page). Everything else is removed, including vim mode, page and outline editing, writing into the PDF file, citations, dummy files, Dataview support, cropped-image embeds and auto-copy/paste. If you need those, use PDF++.
 
 ## Not a replacement
 
