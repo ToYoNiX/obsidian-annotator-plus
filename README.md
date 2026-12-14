@@ -10,13 +10,13 @@ I annotate books and papers in Obsidian, and I tried the two plugins built for t
 
 [Annotator](https://github.com/elias-sundqvist/obsidian-annotator) automates that part: a note declares which file it annotates, and the annotations end up there. I loved that idea, but it uses its own viewer, and a note can point at only one file.
 
-Annotator Plus is PDF++ with that one idea added and everything else cut down to the essentials. A note that links a PDF in its `up` property gets the annotations you make in that PDF, and it can link as many files as it likes.
+Annotator Plus is PDF++ with that one idea added and everything else cut down to the essentials. A note that links a PDF in its `up` property (or any property you choose) gets the annotations you make in that PDF, and it can link as many files as it likes.
 
 ## How it works
 
 1. Open a PDF. The toolbar shows your colors; pick one.
 2. Select some text, then right-click it (or long-press it with a finger).
-3. Pick **Annotate**. The passage is added under `## Annotations` in every note that links the PDF in its `up` property (a single link or a list), and it shows up highlighted in the PDF in that color. You don't need to open the note.
+3. Pick **Annotate**. The passage is added under `## Annotations` in every note that links the PDF in its `up` property (a single link or a list; the property name is a setting), and it shows up highlighted in the PDF in that color. You don't need to open the note.
 
 The menu has only three items:
 
@@ -28,8 +28,9 @@ If no note links the PDF, **Annotate** copies the block to the clipboard instead
 
 ## Settings
 
-There are three:
+There are four:
 
+- **Property:** the frontmatter property that links a note to its PDF. The default is `up`. A single link or a list both work, and you can give several names separated by commas.
 - **Annotation template:** the block that is added for each annotation. The default is a callout, `> [!PDF|{{color}}] {{linkWithDisplay}}` followed by `> {{text}}`.
 - **Heading:** the section the annotations go under. The default is `## Annotations`. It's created at the end of the note if it's missing.
 - **Default color:** the color selected in the toolbar when you open a PDF.

@@ -251,7 +251,7 @@ export interface PDFPlusSettings {
 	annotationHeading: string;
 	/** The name of the color selected in the color palette when a PDF is opened. */
 	annotationDefaultColor: string;
-	/** Not shown in the settings: the frontmatter properties that link a note to its PDF. */
+	/** The frontmatter properties that link a note to its PDF (comma-separated). */
 	annotationProperties: string;
 	/** Not shown in the settings: notes with these tags never receive annotations. */
 	annotationExcludeTags: string;
@@ -557,7 +557,7 @@ export function isPDFPlusSettingsKey(key: string): key is keyof PDFPlusSettings 
 
 
 /**
- * Annotator Plus keeps just three settings. Everything else PDF++ offered stays at its default value.
+ * Annotator Plus keeps just four settings. Everything else PDF++ offered stays at its default value.
  */
 export class PDFPlusSettingTab extends PluginSettingTab {
 	constructor(public plugin: PDFPlus) {
@@ -569,6 +569,18 @@ export class PDFPlusSettingTab extends PluginSettingTab {
 		const { containerEl, plugin } = this;
 		const settings = plugin.settings;
 		containerEl.empty();
+
+		new Setting(containerEl)
+			.setName('Property')
+			.setDesc('A note gets the annotations of every PDF it links in this property, either one link or a list. Separate several property names with commas.')
+			.addText((text) => {
+				text.setValue(settings.annotationProperties)
+					.setPlaceholder(DEFAULT_SETTINGS.annotationProperties)
+					.onChange(async (value) => {
+						settings.annotationProperties = value;
+						await plugin.saveSettings();
+					});
+			});
 
 		new Setting(containerEl)
 			.setName('Annotation template')
@@ -621,6 +633,7 @@ export class PDFPlusSettingTab extends PluginSettingTab {
 	async hide() {
 		const settings = this.plugin.settings;
 		if (!settings.annotationTemplate.trim()) settings.annotationTemplate = DEFAULT_SETTINGS.annotationTemplate;
+		if (!this.plugin.lib.annotate.getPropertyNames().length) settings.annotationProperties = DEFAULT_SETTINGS.annotationProperties;
 		// "Annotations" is read as "## Annotations"
 		settings.annotationHeading = settings.annotationHeading.replace(/^[#\s]*/, '').trim()
 			? normalizeHeadingSetting(settings.annotationHeading)
