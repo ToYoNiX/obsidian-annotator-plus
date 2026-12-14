@@ -62,7 +62,6 @@ export interface PDFPlusSettings {
 	singleMDLeafInSidebar: boolean;
 	alwaysUseSidebar: boolean;
 	ignoreExistingMarkdownTabIn: ('leftSplit' | 'rightSplit' | 'floatingSplit')[];
-	proxyMDProperty: string;
 	hoverPDFLinkToOpen: boolean;
 	ignoreHeightParamInPopoverPreview: boolean;
 	filterBacklinksByPageDefault: boolean;
@@ -129,9 +128,7 @@ export interface PDFPlusSettings {
 	// Follows the same format as Obsidian's "Default location for new attachments
 	// (`attachmentFolderPath`)" option, except for an empty string meaning 
 	// following the Obsidian default
-	dummyFileFolderPath: string;
 	externalURIPatterns: string[];
-	modifierToDropExternalPDFToCreateDummy: Modifier[];
 	autoCheckForUpdates: boolean;
 	fixObsidianTextSelectionBug: boolean;
 	// Annotator Plus
@@ -221,7 +218,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	singleMDLeafInSidebar: true,
 	alwaysUseSidebar: true,
 	ignoreExistingMarkdownTabIn: [],
-	proxyMDProperty: 'PDF',
 	hoverPDFLinkToOpen: false,
 	ignoreHeightParamInPopoverPreview: true,
 	filterBacklinksByPageDefault: true,
@@ -285,12 +281,10 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	popoverPreviewOnExternalLinkHover: true,
 	copyAsSingleLine: true,
 	removeWhitespaceBetweenCJChars: true,
-	dummyFileFolderPath: '',
 	externalURIPatterns: [
 		'.*\\.pdf$',
 		'https://arxiv.org/pdf/.*'
 	],
-	modifierToDropExternalPDFToCreateDummy: ['Shift'],
 	autoCheckForUpdates: false,
 	fixObsidianTextSelectionBug: true,
 	annotationTemplate: '> [!PDF|{{color}}] {{linkWithDisplay}}\n> {{text}}\n',

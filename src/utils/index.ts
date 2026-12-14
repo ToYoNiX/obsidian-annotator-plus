@@ -614,12 +614,6 @@ export function repeatable(func: () => any) {
     return (n?: number) => repeat(func, n);
 }
 
-// Thank you Dataview
-// https://github.com/blacksmithgu/obsidian-dataview/blob/d05d6d6d5033c5b115420ac15532e1604bda39ef/src/api/inline-api.ts#L422
-export function evalInContext(code: string, ctx?: any) {
-    return (new Function(code.includes('await') ? '(async () => {' + code + '})()' : code)).call(ctx);
-}
-
 /**
  * Performs a depth-first traversal of the component tree rooted at the given component and calls the callback on each component.
  * @param component The component to start walking from.

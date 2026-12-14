@@ -121,8 +121,6 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
         load(old) {
             return async function (this: PDFViewerChild, ...args: any[]) {
                 this.hoverPopover = null;
-                this.isFileExternal = false;
-                this.externalFileUrl = null;
                 this.palette = null;
                 this.rectHighlight = null;
 
@@ -340,38 +338,7 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     this.component = plugin.addChild(new Component());
                 }
 
-                // If the file is small enough, first check the text content.
-                // If it's a URL to a PDF located outside the vault, tell ObsidianViewer to use the URL instead of `app.vault.getResourcePath(file)` (which is called inside the original `loadFile` method)
-                // so that it can directly load the PDF content from the URL.
-                // This way, we can open local PDF files outside the vault or PDF files on the web
-                // as if it were in the vault.
-                let externalFileLoaded = false;
-
-                if (file.stat.size < 300) {
-                    const redirectTo = await lib.getExternalPDFUrl(file);
-                    if (redirectTo) {
-                        const redirectFrom = app.vault.getResourcePath(file).replace(/\?\d+$/, '');
-                        this.pdfViewer.pdfPlusRedirect = { from: redirectFrom, to: redirectTo };
-
-                        await old.call(this, file, subpath);
-
-                        this.component.register(() => URL.revokeObjectURL(redirectTo));
-
-                        externalFileLoaded = true;
-                        this.isFileExternal = true;
-                        this.externalFileUrl = redirectTo;
-
-                        if (this.palette && this.palette.paletteEl) {
-                            this.palette.addImportButton(this.palette.paletteEl);
-                        }
-                    }
-                }
-
-                if (!externalFileLoaded) {
-                    this.isFileExternal = false;
-                    this.externalFileUrl = null;
-                    await old.call(this, file, subpath);
-                }
+                await old.call(this, file, subpath);
 
                 const pdfContainerEl = this.containerEl.querySelector<HTMLElement>('.pdf-container');
                 if (pdfContainerEl) {
@@ -941,18 +908,6 @@ const patchObsidianViewer = (plugin: PDFPlus, pdfViewer: ObsidianViewer) => {
     plugin.register(around(prototype, {
         open(old) {
             return async function (this: ObsidianViewer, args: any) {
-                if (this.pdfPlusRedirect) {
-                    const { from, to } = this.pdfPlusRedirect;
-                    const url = args.url;
-                    if (typeof url === 'string'
-                        && url.startsWith(from) // on desktop, Vault.getResourcePath() returns a path with a query string like "?1629350400000"
-                    ) {
-                        args.url = to;
-                    }
-                }
-
-                delete this.pdfPlusRedirect;
-
                 return await old.call(this, args);
             };
         },

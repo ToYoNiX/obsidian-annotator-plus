@@ -11,7 +11,6 @@ import { subpathToParams, OverloadParameters, focusObsidian, isTargetHTMLElement
 import { DestArray, PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent, Rect } from 'typings';
 import { InstallerVersionModal } from 'modals';
 import { PDFExternalLinkPostProcessor, PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
-import { DataviewInlineFieldsModal, withFilesWithInlineFields } from 'lib/dataview';
 
 
 export default class PDFPlus extends Plugin {
@@ -77,7 +76,6 @@ export default class PDFPlus extends Plugin {
 	obsidianHasFocusBug: boolean;
 	/** Whether the current version of Obsidian has the text selection bug (see https://github.com/RyotaUshio/obsidian-pdf-plus/discussions/450). */
 	obsidianHasTextSelectionBug: boolean;
-	requiresDataviewInlineFieldsMigration = false;
 	isDebugMode: boolean = false;
 
 	async onload() {
@@ -111,7 +109,6 @@ export default class PDFPlus extends Plugin {
 
 		this.addSettingTab(this.settingTab = new PDFPlusSettingTab(this));
 
-		this.checkDataviewInlineFields();
 
 		this.registerAutoCheckForUpdates();
 	}
@@ -166,39 +163,6 @@ export default class PDFPlus extends Plugin {
 		for (const [name, hex] of Object.entries(this.settings.colors)) {
 			this.settings.colors[name] = hex.toLowerCase();
 		}
-	}
-
-	async checkDataviewInlineFields() {
-		withFilesWithInlineFields(this, (files) => {
-			if (files.length === 0) {
-				this.requiresDataviewInlineFieldsMigration = false;
-				return;
-			}
-
-			this.requiresDataviewInlineFieldsMigration = true;
-
-			const notice = new Notice(
-				createFragment((el) => el.append(
-					`Annotator Plus: Please consider moving the "${this.settings.proxyMDProperty}" Dataview inline fields to the properties (YAML frontmatter).`,
-					createEl('br'),
-					'Click ',
-					createEl('a', {
-						text: 'here'
-					}, (a) => {
-						a.onclick = () => {
-							new DataviewInlineFieldsModal(this, files)
-								.open();
-						};
-					}),
-					' for more details.',
-				)),
-				0
-			);
-			notice.containerEl.addClass('pdf-plus-deprecated-setting-notice');
-			notice.messageEl.setCssStyles({
-				color: 'var(--text-warning)',
-			});
-		});
 	}
 
 	async saveSettings() {
@@ -400,10 +364,6 @@ export default class PDFPlus extends Plugin {
 		this.registerEvent(this.app.workspace.on('quit', async () => {
 			await this.cleanUpResources();
 		}));
-
-		// 
-		// https://github.com/RyotaUshio/obsidian-pdf-plus/issues/285
-		this.registerEvent(this.app.workspace.on('editor-drop', (evt, editor, info) => this.lib.dummyFileManager.createDummyFilesOnEditorDrop(evt, editor, info)));
 	}
 
 	/**
@@ -521,10 +481,6 @@ export default class PDFPlus extends Plugin {
 	}
 
 	obsidianProtocolHandler(params: ObsidianProtocolData) {
-		if ('create-dummy' in params) {
-			return this.lib.dummyFileManager.createDummyFilesFromObsidianUrl(params);
-		}
-
 		if ('setting' in params) {
 			this.openSettingTab();
 		}

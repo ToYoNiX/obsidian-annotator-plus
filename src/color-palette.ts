@@ -1,4 +1,4 @@
-import { Notice, Platform, setIcon, setTooltip } from 'obsidian';
+import { setTooltip } from 'obsidian';
 
 import PDFPlus from 'main';
 import { isHexString } from 'utils';
@@ -22,7 +22,6 @@ export class ColorPalette extends PDFPlusComponent {
     itemEls: HTMLElement[];
     statusContainerEl: HTMLElement | null;
     statusEl: HTMLElement | null;
-    importButtonEl: HTMLElement | null;
 
     /** The color "Annotate" uses (lower case), or null. */
     selectedColorName: string | null;
@@ -37,7 +36,6 @@ export class ColorPalette extends PDFPlusComponent {
         this.itemEls = [];
         this.statusContainerEl = null;
         this.statusEl = null;
-        this.importButtonEl = null;
 
         this.selectedColorName = null;
     }
@@ -58,10 +56,6 @@ export class ColorPalette extends PDFPlusComponent {
             this.addItem(this.paletteEl, name, color);
         }
         this.setActiveItem(this.plugin.getDefaultAnnotationColor());
-
-        if (this.child.isFileExternal) {
-            this.addImportButton(this.paletteEl);
-        }
 
         this.statusContainerEl = this.paletteEl.createDiv('pdf-plus-color-palette-status-container');
         this.statusEl = this.statusContainerEl.createSpan('pdf-plus-color-palette-status');
@@ -112,47 +106,6 @@ export class ColorPalette extends PDFPlusComponent {
         this.itemEls.forEach((el) => {
             el.toggleClass('is-active', this.selectedColorName === el.dataset.highlightColor || (this.selectedColorName === null && el.dataset.highlightColor === undefined));
         });
-    }
-
-    addImportButton(paletteEl: HTMLElement) {
-        this.removeImportButton();
-
-        this.importButtonEl = paletteEl.createDiv('clickable-icon', (el) => {
-            setIcon(el, 'lucide-import');
-            setTooltip(el, `Import external PDF into vault`);
-            el.addEventListener('click', () => {
-                this.importFile();
-            });
-        });
-
-    }
-
-    removeImportButton() {
-        this.importButtonEl?.remove();
-        this.importButtonEl = null;
-    }
-
-    async importFile() {
-        const url = this.child.externalFileUrl;
-        const file = this.child.file;
-        if (!url || !file) return;
-
-        if (!Platform.isDesktopApp && url.startsWith(Platform.resourcePathPrefix)) {
-            new Notice(`${this.plugin.manifest.name}: Importing local PDFs outside the vault is supported only on the desktop app.`);
-            return;
-        }
-
-        const res = await fetch(url);
-        if (res.ok) {
-            const buffer = await res.arrayBuffer();
-            await this.app.vault.modifyBinary(file, buffer);
-
-            this.removeImportButton();
-            new Notice(`${this.plugin.manifest.name}: Successfully imported the PDF file into the vault.`);
-            return;
-        }
-
-        new Notice(`${this.plugin.manifest.name}: Import failed. Response status: ${res.status}`);
     }
 
     setStatus(text: string, durationMs: number) {

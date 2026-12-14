@@ -167,13 +167,6 @@ interface PDFViewerChild {
     hoverPopover: HoverPopover | null;
     /** The color palette (and other PDF++-related UI elements) mounted on this PDF viewer. */
     palette: ColorPalette | null;
-    /** 
-     * true if the file is located outside the vault; see the comment in the
-     * patcher for `PDFViewerChild.prototype.loadFile` for the details.
-     */
-    isFileExternal: boolean;
-    /** The URL of the external file. Set when `isFileExternal` is true. */
-    externalFileUrl: string | null;
     /** `annotationHighlight`'s counterpart for rectangle selections. */
     rectHighlight: HTMLElement | null;
 }
@@ -246,8 +239,6 @@ interface ObsidianViewer {
     //////////////////////////
     // Added by this plugin //
     //////////////////////////
-    /** Used to open external PDFs. */
-    pdfPlusRedirect?: { from: string, to: string };
     pdfPlusCallbacksOnDocumentLoaded?: ((doc: PDFDocumentProxy) => any)[];
 }
 
@@ -1092,18 +1083,9 @@ declare module 'obsidian' {
         plugins: {
             manifests: Record<string, PluginManifest>;
             plugins: {
-                dataview?: Plugin & {
-                    api: any;
-                };
-                quickadd?: Plugin & {
-                    api: any;
-                };
                 ['obsidian-hover-editor']?: Plugin & {
                     activePopovers: (HoverPopover & { toggleMinimized(): void, togglePin(value?: boolean): void })[];
                     spawnPopover(initiatingEl?: HTMLElement, onShowCallback?: () => unknown): WorkspaceLeaf;
-                };
-                ['obsidian-tts']?: Plugin & {
-                    say(text: string, languageCode?: string): Promise<void>
                 };
                 [id: string]: Plugin | undefined;
             }

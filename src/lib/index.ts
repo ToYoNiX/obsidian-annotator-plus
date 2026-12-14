@@ -18,7 +18,6 @@ import { AnnotationElement, CanvasFileNode, CanvasNode, CanvasView, DestArray, E
 import { PDFCroppedEmbed } from '../pdf-cropped-embed';
 import { PDFBacklinkIndex } from './pdf-backlink-index';
 import * as utils from 'utils';
-import { DummyFileManager } from './dummy-file-manager';
 import { RenderParameters } from 'pdfjs-dist/types/src/display/api';
 
 
@@ -48,7 +47,6 @@ export class PDFPlusLib {
     highlight: HighlightLib;
     workspace: WorkspaceLib;
     linkUpdater: PDFLinkUpdater;
-    dummyFileManager: DummyFileManager;
 
     utils = utils;
 
@@ -68,7 +66,6 @@ export class PDFPlusLib {
         this.highlight = new HighlightLib(plugin);
         this.workspace = new WorkspaceLib(plugin);
         this.linkUpdater = new PDFLinkUpdater(plugin);
-        this.dummyFileManager = new DummyFileManager(plugin);
     }
 
     /** 
@@ -743,40 +740,7 @@ export class PDFPlusLib {
         if (caseSensitiveToggleIconEl) caseSensitiveToggleIconEl.toggleClass('is-active', findBar.searchSettings.caseSensitive);
     }
 
-    /**
-     * If the given PDF file is a "dummy" file containing only a URL (https://, http://, file:///),
-     * return the URL. Otherwise, return null.
-     * For the exact usage, refer to the comment in the patcher for `PDFViewerChild.prototype.loadFile`.
-     * 
-     * @param file 
-     * @returns 
-     */
-    async getExternalPDFUrl(file: TFile): Promise<string | null> {
-        if (file.stat.size > 300) return null;
-
-        const content = (await this.app.vault.read(file)).trim();
-
-        // A PDF file must start with a header of the form "%PDF-x.y"
-        // so it's safe to assume that a file starting with "https://", "http://" or "file:///"
-        // is not a usual PDF file.
-        if (content.startsWith('https://') || content.startsWith('http://')) {
-            const res = await requestUrl(content);
-            if (res.status === 200) {
-                const url = URL.createObjectURL(new Blob([res.arrayBuffer], { type: 'application/pdf' }));
-                return url;
-            }
-        } else if (content.startsWith('file:///')) {
-            return Platform.resourcePathPrefix + content.substring(8);
-        }
-        return null;
-    }
-
     async loadPDFDocument(file: TFile): Promise<PDFDocumentProxy> {
-        const url = await this.getExternalPDFUrl(file);
-        if (url) {
-            return await this.loadPDFDocumentFromArrayBufferOrUrl({ url });
-        }
-
         const buffer = await this.app.vault.readBinary(file);
         return await this.loadPDFDocumentFromArrayBufferOrUrl({ data: buffer });
     }
