@@ -1,7 +1,7 @@
 import { App, Component, EditableFileView, FileView, MarkdownView, Notice, Platform, TFile, TextFileView, View, base64ToArrayBuffer, normalizePath, parseLinktext, requestUrl } from 'obsidian';
 import { CanvasFileData } from 'obsidian/canvas';
 import { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import { EncryptedPDFError, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef } from '@cantoo/pdf-lib';
+import { EncryptedPDFError, PDFArray, PDFDocument, PDFName, PDFNumber, PDFRef } from '@cantoo/pdf-lib';
 
 import PDFPlus from 'main';
 import { ColorPalette, ColorPaletteState } from 'color-palette';
@@ -9,17 +9,14 @@ import { copyLinkLib } from './copy-link';
 import { AnnotateLib } from './annotate';
 import { HighlightLib } from './highlights';
 import { WorkspaceLib } from './workspace-lib';
-import { cropCanvas, encodeLinktext, getDirectPDFObj, isVersionNewerThan, parsePDFSubpath, removeExtension, rotateCanvas, toSingleLine, isTargetNode } from 'utils';
+import { cropCanvas, encodeLinktext, isVersionNewerThan, parsePDFSubpath, removeExtension, rotateCanvas, toSingleLine, isTargetNode } from 'utils';
 import { PDFPlusCommands } from './commands';
-import { PDFComposer } from './composer';
-import { PDFOutlines } from './outlines';
-import { NameTree, NumberTree } from './name-or-number-trees';
+import { PDFLinkUpdater } from './link-updater';
+import { NameTree } from './name-or-number-trees';
 import { PDFNamedDestinations } from './destinations';
-import { PDFPageLabels } from './page-labels';
 import { AnnotationElement, CanvasFileNode, CanvasNode, CanvasView, DestArray, EventBus, ObsidianViewer, PDFPageView, PDFView, PDFViewExtraState, PDFViewerChild, PDFJsDestArray, PDFViewer, PDFEmbed, PDFViewState, Rect, TextContentItem, PDFFindBar, PDFSearchSettings, PDFJsEventMap, BacklinkView, ExcalidrawView } from 'typings';
 import { PDFCroppedEmbed } from '../pdf-cropped-embed';
 import { PDFBacklinkIndex } from './pdf-backlink-index';
-import { Speech } from './speech';
 import * as utils from 'utils';
 import { DummyFileManager } from './dummy-file-manager';
 import { RenderParameters } from 'pdfjs-dist/types/src/display/api';
@@ -50,20 +47,16 @@ export class PDFPlusLib {
     annotate: AnnotateLib;
     highlight: HighlightLib;
     workspace: WorkspaceLib;
-    composer: PDFComposer;
+    linkUpdater: PDFLinkUpdater;
     dummyFileManager: DummyFileManager;
-    speech: Speech;
 
     utils = utils;
 
     PDFCroppedEmbed = PDFCroppedEmbed;
 
     /** PDF-LIB helper classes */
-    PDFOutlines = PDFOutlines;
     NameTree = NameTree;
-    NumberTree = NumberTree;
     PDFNamedDestinations = PDFNamedDestinations;
-    PDFPageLabels = PDFPageLabels;
 
     constructor(plugin: PDFPlus) {
         this.app = plugin.app;
@@ -74,9 +67,8 @@ export class PDFPlusLib {
         this.annotate = new AnnotateLib(plugin);
         this.highlight = new HighlightLib(plugin);
         this.workspace = new WorkspaceLib(plugin);
-        this.composer = new PDFComposer(plugin);
+        this.linkUpdater = new PDFLinkUpdater(plugin);
         this.dummyFileManager = new DummyFileManager(plugin);
-        this.speech = new Speech(plugin);
     }
 
     /** 
@@ -425,15 +417,6 @@ export class PDFPlusLib {
                 return [state.page - 1, 'XYZ', state.left, state.top, state.zoom ?? 0];
             }
         }
-        return null;
-    }
-
-    getPageLabelTree(doc: PDFDocument) {
-        const dict = getDirectPDFObj(doc.catalog, 'PageLabels');
-        if (dict instanceof PDFDict) {
-            return new NumberTree(dict);
-        }
-
         return null;
     }
 
@@ -857,13 +840,6 @@ export class PDFPlusLib {
         const doc = await this.loadPdfLibDocumentFromArrayBuffer(await pdfViewer.pdfDocument.getData());
         if (doc) {
             return doc.getPage(pageNumber - 1);
-        }
-    }
-
-    async getPDFOutlines() {
-        const doc = await this.getPdfLibDocument();
-        if (doc) {
-            return new PDFOutlines(this.plugin, doc);
         }
     }
 

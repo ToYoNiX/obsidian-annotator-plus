@@ -4,10 +4,8 @@ import { PDFDocumentProxy } from 'pdfjs-dist';
 
 import PDFPlus from 'main';
 import { PDFAnnotationDeleteModal, PDFAnnotationEditModal } from 'modals';
-import { onContextMenu, onOutlineContextMenu, onThumbnailContextMenu, showContextMenu } from 'context-menu';
-import { registerAnnotationPopupDrag, registerOutlineDrag, registerThumbnailDrag } from 'drag';
+import { onContextMenu, showContextMenu } from 'context-menu';
 import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor, PDFExternalLinkPostProcessor } from 'post-process';
-import { patchPDFOutlineViewer } from 'patchers';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { PDFPlusToolbar } from 'toolbar';
 import { camelCaseToKebabCase, getCharactersWithBoundingBoxesInPDFCoords, getTextLayerInfo, hookInternalLinkMouseEventHandlers, isEmbed, isModifierName, isNonEmbedLike, selectDoubleClickedWord, selectTrippleClickedTextLayerNode, showChildElOnParentElHover } from 'utils';
@@ -227,11 +225,6 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                             return;
                         }
 
-                        if (plugin.settings.autoCopy) {
-                            lib.commands.copyLink(false, false);
-                            return;
-                        }
-
                         if (plugin.settings.replaceContextMenu) {
                             if (plugin.settings.showContextMenuOnMouseUpIf === 'always' || isModEvent) {
                                 if (evt.win.getSelection()?.toString()) {
@@ -445,40 +438,12 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     'outlineloaded', this.pdfViewer.eventBus, null,
                     async (data: { source: PDFOutlineViewer, outlineCount: number, currentOutlineItemPromise: Promise<void> }) => {
                         const pdfOutlineViewer = data.source;
-
-                        if (!plugin.patchStatus.pdfOutlineViewer) {
-                            const success = patchPDFOutlineViewer(plugin, pdfOutlineViewer);
-                            plugin.patchStatus.pdfOutlineViewer = success;
-                        }
-
                         if (!data.outlineCount) return;
-
-                        const file = this.file;
-                        if (!file) return;
-
-                        if (plugin.settings.outlineDrag) {
-                            await registerOutlineDrag(plugin, pdfOutlineViewer, this, file);
-                        }
-
                         pdfOutlineViewer.allItems.forEach((item) => PDFOutlineItemPostProcessor.registerEvents(plugin, this, item));
-
-                        if (plugin.settings.outlineContextMenu) {
-                            plugin.registerDomEvent(pdfOutlineViewer.childrenEl, 'contextmenu', (evt) => {
-                                if (evt.target === evt.currentTarget) {
-                                    onOutlineContextMenu(plugin, this, file, evt);
-                                }
-                            });
-                        }
                     }
                 );
 
                 lib.registerPDFEvent('thumbnailrendered', this.pdfViewer.eventBus, null, () => {
-                    const file = this.file;
-                    if (!file) return;
-                    if (plugin.settings.thumbnailDrag) {
-                        registerThumbnailDrag(plugin, this, file);
-                    }
-
                     PDFThumbnailItemPostProcessor.registerEvents(plugin, this);
                 });
 
@@ -965,13 +930,6 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     if (popupMetaEl) modifyAnnotationPopup(popupMetaEl);
                 }
 
-                if (plugin.settings.annotationPopupDrag && this.activeAnnotationPopupEl && this.file) {
-                    const el = this.activeAnnotationPopupEl;
-                    const file = this.file;
-                    registerAnnotationPopupDrag(plugin, el, this, file, page, id);
-                    el.addClass('pdf-plus-draggable');
-                }
-
                 return ret;
             };
         },
@@ -999,21 +957,9 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     case 'text':
                         onCopy(evt);
                         return;
-                    case 'pdf-plus':
-                        setTimeout(() => lib.commands.copyLink(false));
-                        return;
                     case 'obsidian':
                         return old.call(this, evt, pageView);
                 }
-            };
-        },
-        onThumbnailContextMenu(old) {
-            return function (this: PDFViewerChild, evt: MouseEvent) {
-                if (!plugin.settings.thumbnailContextMenu) {
-                    return old.call(this, evt);
-                }
-
-                onThumbnailContextMenu(plugin, this, evt);
             };
         },
         getTextByRect(old) {

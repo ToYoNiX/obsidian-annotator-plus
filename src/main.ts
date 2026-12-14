@@ -1,9 +1,8 @@
-import { Constructor, EventRef, Events, Keymap, Menu, Notice, ObsidianProtocolData, PaneType, Platform, Plugin, SettingTab, TFile, apiVersion, loadPdfJs, requireApiVersion } from 'obsidian';
+import { Constructor, EventRef, Events, Keymap, Menu, Notice, ObsidianProtocolData, Platform, Plugin, SettingTab, TFile, apiVersion, loadPdfJs, requireApiVersion } from 'obsidian';
 import * as pdflib from '@cantoo/pdf-lib';
 
 import { patchPDFView, patchPDFInternals, patchBacklink, patchWorkspace, patchPagePreview, patchClipboardManager, patchPDFInternalFromPDFEmbed, patchMenu } from 'patchers';
 import { PDFPlusLib } from 'lib';
-import { AutoCopyMode } from 'auto-copy';
 import { ColorPalette } from 'color-palette';
 import { DomManager } from 'dom-manager';
 import { PDFCroppedEmbed } from 'pdf-cropped-embed';
@@ -25,19 +24,12 @@ export default class PDFPlus extends Plugin {
 	events: Events = new Events();
 	/** Manages DOMs and event handlers introduced by this plugin. */
 	domManager: DomManager;
-	/** When loaded, just selecting a range of text in a PDF viewer will run the `copy-link-to-selection` command. */
-	autoCopyMode: AutoCopyMode;
-	/** A ribbon icon to toggle auto-focus mode */
-	autoFocusToggleIconEl: HTMLElement | null = null;
-	/** A ribbon icon to toggle auto-paste mode */
-	autoPasteToggleIconEl: HTMLElement | null = null;
 	/** Annotator Plus (like PDF++) relies on monkey-patching several aspects of Obsidian's internals. This property keeps track of the patching status (succeeded or not). */
 	patchStatus = {
 		workspace: false,
 		pagePreview: false,
 		pdfView: false,
 		pdfInternals: false,
-		pdfOutlineViewer: false,
 		backlink: false
 	};
 	/** 
@@ -100,7 +92,6 @@ export default class PDFPlus extends Plugin {
 		this.domManager = this.addChild(new DomManager(this));
 		this.domManager.registerCalloutRenderer();
 
-		this.registerRibbonIcons();
 
 		this.patchObsidian();
 
@@ -156,11 +147,6 @@ export default class PDFPlus extends Plugin {
 		return structuredClone(DEFAULT_SETTINGS);
 	}
 
-	async restoreDefaultSettings() {
-		this.settings = this.getDefaultSettings();
-		await this.saveSettings();
-	}
-
 	async loadSettings() {
 		const data = await this.loadData();
 		if (data && typeof data === 'object') {
@@ -180,98 +166,8 @@ export default class PDFPlus extends Plugin {
 			this.settings.defaultColorPaletteActionIndex = 0;
 		}
 
-		this.validateAutoFocusAndAutoPasteSettings();
-
 		for (const [name, hex] of Object.entries(this.settings.colors)) {
 			this.settings.colors[name] = hex.toLowerCase();
-		}
-
-		/** migration from legacy settings */
-
-		if (this.settings.paneTypeForFirstMDLeaf as PaneType | '' === 'split') {
-			this.settings.paneTypeForFirstMDLeaf = 'right';
-		}
-
-		for (const cmd of this.settings.copyCommands) {
-			// @ts-ignore
-			if (cmd.hasOwnProperty('format')) {
-				// @ts-ignore
-				cmd.template = cmd.format;
-				// @ts-ignore
-				delete cmd.format;
-			}
-		}
-
-		if (this.settings.hasOwnProperty('aliasFormat')) {
-			this.settings.displayTextFormats.push({
-				name: 'Custom',
-				// @ts-ignore
-				template: this.settings.aliasFormat
-			});
-			// @ts-ignore
-			delete this.settings.aliasFormat;
-		}
-
-		if (this.settings.hasOwnProperty('showCopyLinkToSearchInContextMenu')) {
-			const searchSectionConfig = this.settings.contextMenuConfig.find(({ id }) => id === 'search');
-			if (searchSectionConfig) {
-				// @ts-ignore
-				searchSectionConfig.visible &&= this.settings.showCopyLinkToSearchInContextMenu;
-			}
-			// @ts-ignore
-			delete this.settings.showCopyLinkToSearchInContextMenu;
-		}
-
-		// @ts-ignore
-		if (this.settings.showContextMenuOnMouseUpIf === 'mod') {
-			this.settings.showContextMenuOnMouseUpIf = 'Mod';
-		}
-
-		this.settings.enableEditEncryptedPDF = false;
-
-		this.renameSetting('enalbeWriteHighlightToFile', 'enablePDFEdit');
-
-		this.renameSetting('selectToCopyToggleRibbonIcon', 'autoCopyToggleRibbonIcon');
-		this.renameCommand('pdf-plus:toggle-select-to-copy', `${this.manifest.id}:toggle-auto-copy`);
-
-		this.renameSetting('removeWhitespaceBetweenCJKChars', 'removeWhitespaceBetweenCJChars');
-
-		this.loadContextMenuConfig();
-	}
-
-	private renameSetting(oldId: string, newId: keyof PDFPlusSettings) {
-		if (this.settings.hasOwnProperty(oldId)) {
-			// @ts-ignore
-			this.settings[newId] = this.settings[oldId];
-			// @ts-ignore
-			delete this.settings[oldId];
-		}
-	}
-
-	private renameCommand(oldId: string, newId: string) {
-		const { hotkeyManager } = this.app;
-		const oldHotkeys = hotkeyManager.getHotkeys(oldId);
-		if (oldHotkeys) {
-			hotkeyManager.removeHotkeys(oldId);
-			hotkeyManager.setHotkeys(newId, oldHotkeys);
-		}
-	}
-
-	private loadContextMenuConfig() {
-		const defaultConfig = this.getDefaultSettings().contextMenuConfig;
-		const config: typeof defaultConfig = [];
-		for (const defaultSectionConfig of defaultConfig) {
-			const existingSectionConfig = this.settings.contextMenuConfig.find(({ id }) => id === defaultSectionConfig.id);
-			config.push(existingSectionConfig ?? defaultSectionConfig);
-		}
-		this.settings.contextMenuConfig.length = 0;
-		this.settings.contextMenuConfig.push(...config);
-	}
-
-	validateAutoFocusAndAutoPasteSettings() {
-		// We can't have both of them on simultaneously
-		if (this.settings.autoFocus && this.settings.autoPaste) {
-			this.settings.autoFocus = false;
 		}
 	}
 
@@ -318,56 +214,6 @@ export default class PDFPlus extends Plugin {
 
 	saveLocalStorage(key: string, value?: any) {
 		this.app.saveLocalStorage(this.manifest.id + '-' + key, value);
-	}
-
-	private registerRibbonIcons() {
-		this.autoCopyMode = new AutoCopyMode(this);
-		this.autoCopyMode.toggle(this.settings.autoCopy);
-		this.register(() => this.autoCopyMode.unload());
-	}
-
-	toggleAutoFocusRibbonIcon(enable?: boolean) {
-		const iconEl = this.autoFocusToggleIconEl;
-		if (iconEl) {
-			enable = enable ?? !iconEl.hasClass('is-active');
-			iconEl.toggleClass('is-active', enable);
-		}
-	}
-
-	toggleAutoPasteRibbonIcon(enable?: boolean) {
-		const iconEl = this.autoPasteToggleIconEl;
-		if (iconEl) {
-			enable = enable ?? !iconEl.hasClass('is-active');
-			iconEl.toggleClass('is-active', enable);
-		}
-	}
-
-	async toggleAutoFocus(enable?: boolean, save?: boolean) {
-		enable = enable ?? !this.settings.autoFocus;
-		this.toggleAutoFocusRibbonIcon(enable);
-		this.settings.autoFocus = enable;
-
-		if (this.settings.autoFocus && this.settings.autoPaste) {
-			this.toggleAutoPaste(false, false);
-		}
-
-		if (save ?? true) {
-			await this.saveSettings();
-		}
-	}
-
-	async toggleAutoPaste(enable?: boolean, save?: boolean) {
-		enable = enable ?? !this.settings.autoPaste;
-		this.toggleAutoPasteRibbonIcon(enable);
-		this.settings.autoPaste = enable;
-
-		if (this.settings.autoPaste && this.settings.autoFocus) {
-			this.toggleAutoFocus(false, false);
-		}
-
-		if (save ?? true) {
-			await this.saveSettings();
-		}
 	}
 
 	private patchObsidian() {

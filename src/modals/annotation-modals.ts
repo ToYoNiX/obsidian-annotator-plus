@@ -132,7 +132,7 @@ export class PDFAnnotationEditModal extends PDFAnnotationModal {
                             this.lib.getLatestBacklinksForAnnotation(this.file, this.page, this.id)
                                 .then((caches) => {
                                     caches.forEach((cache) => {
-                                        return this.lib.composer.linkUpdater.updateLinkColor(
+                                        return this.lib.linkUpdater.updateLinkColor(
                                             cache.refCache,
                                             cache.sourcePath,
                                             { type: 'rgb', rgb },

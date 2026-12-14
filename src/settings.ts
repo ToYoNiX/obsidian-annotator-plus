@@ -3,7 +3,6 @@ import { HexString, Modifier, PluginSettingTab, Setting } from 'obsidian';
 import PDFPlus from 'main';
 import { ExtendedPaneType } from 'lib/workspace-lib';
 import { AutoFocusTarget } from 'lib/copy-link';
-import { PageLabelUpdateMethod } from 'modals';
 import { ScrollMode, SidebarView, SpreadMode } from 'pdfjs-enums';
 import { normalizeHeadingSetting } from 'utils/insert-under-heading';
 
@@ -169,12 +168,6 @@ export interface PDFPlusSettings {
 	warnBacklinkedPageDelete: boolean;
 	extractPageInPlace: boolean;
 	askExtractPageInPlace: boolean;
-	pageLabelUpdateWhenInsertPage: PageLabelUpdateMethod;
-	pageLabelUpdateWhenDeletePage: PageLabelUpdateMethod;
-	pageLabelUpdateWhenExtractPage: PageLabelUpdateMethod;
-	askPageLabelUpdateWhenInsertPage: boolean;
-	askPageLabelUpdateWhenDeletePage: boolean;
-	askPageLabelUpdateWhenExtractPage: boolean;
 	copyOutlineAsListFormat: string;
 	copyOutlineAsListDisplayTextFormat: string;
 	copyOutlineAsHeadingsFormat: string;
@@ -448,12 +441,6 @@ export const DEFAULT_SETTINGS: PDFPlusSettings = {
 	warnBacklinkedPageDelete: true,
 	extractPageInPlace: false,
 	askExtractPageInPlace: true,
-	pageLabelUpdateWhenInsertPage: 'keep',
-	pageLabelUpdateWhenDeletePage: 'keep',
-	pageLabelUpdateWhenExtractPage: 'keep',
-	askPageLabelUpdateWhenInsertPage: true,
-	askPageLabelUpdateWhenDeletePage: true,
-	askPageLabelUpdateWhenExtractPage: true,
 	copyOutlineAsListFormat: '{{linkWithDisplay}}',
 	copyOutlineAsListDisplayTextFormat: '{{text}}',
 	copyOutlineAsHeadingsFormat: '{{text}}\n\n{{linkWithDisplay}}',
