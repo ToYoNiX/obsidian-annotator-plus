@@ -24,10 +24,6 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
                 id: 'copy-link-to-selection',
                 name: 'Copy link to selection or annotation',
                 checkCallback: (checking) => this.copyLink(checking, false)
-            }, {
-                id: 'rectangular-selection',
-                name: 'Start rectangular selection',
-                checkCallback: (checking) => this.copyEmbedLinkToRectangularSelection(checking, false)
             },
             // {
             //     id: 'create-canvas-card-from-selection',
@@ -36,12 +32,8 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
             // },
             {
                 id: 'annotate-selection',
-                name: 'Annotate selection or annotation (add to linked notes)',
+                name: 'Annotate selection',
                 checkCallback: (checking) => this.annotate(checking)
-            }, {
-                id: 'toggle-auto-annotate',
-                name: 'Toggle auto-annotate',
-                callback: () => this.plugin.autoAnnotateMode.toggle()
             }, {
                 id: 'open-linked-notes',
                 name: 'Open the notes linked to this PDF',
@@ -109,22 +101,6 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
                 id: 'go-to-page',
                 name: 'Go to page',
                 checkCallback: (checking) => this.focusAndSelectPageNumberEl(checking)
-            }, {
-                id: 'copy-format-menu',
-                name: 'Show copy format menu',
-                checkCallback: (checking) => this.showCopyFormatMenu(checking)
-            }, {
-                id: 'display-text-format-menu',
-                name: 'Show display text format menu',
-                checkCallback: (checking) => this.showDisplayTextFormatMenu(checking)
-            }, {
-                id: 'enable-pdf-edit',
-                name: 'Enable PDF edit',
-                checkCallback: (checking) => this.setWriteFile(checking, true)
-            }, {
-                id: 'disable-pdf-edit',
-                name: 'Disable PDF edit',
-                checkCallback: (checking) => this.setWriteFile(checking, false)
             }, {
                 id: 'toggle-auto-focus',
                 name: 'Toggle auto-focus',
@@ -305,10 +281,12 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
 
         const info = this.lib.copyLink.getAnnotationLinkInfo();
         if (!info) return false;
-        const { child, copyButtonEl, template, page, id } = info;
-        const result = this.lib.copyLink.copyLinkToAnnotation(child, checking, { copyFormat: template }, page, id, false, false, {});
-        if (!checking && result) setIcon(copyButtonEl, 'lucide-check');
-        return result;
+        if (!checking) {
+            const { child, copyButtonEl, page, id } = info;
+            this.lib.annotate.annotateAnnotation(child, page, id);
+            setIcon(copyButtonEl, 'lucide-check');
+        }
+        return true;
     }
 
     openLinkedNotes(checking: boolean) {
@@ -316,7 +294,7 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
         if (!file) return false;
 
         if (!checking) {
-            const notes = this.lib.annotate.getLinkedNotes(file);
+            const notes = this.lib.annotate.getTargets(file);
             if (!notes.length) {
                 new Notice(`${this.plugin.manifest.name}: No note links to "${file.name}" in ${this.lib.annotate.getPropertyNames().map((p) => `"${p}"`).join(' or ')}.`);
                 return true;
@@ -370,17 +348,6 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
         const colorName = palette.selectedColorName ?? undefined;
 
         return this.lib.copyLink.writeHighlightAnnotationToSelectionIntoFileAndCopyLink(checking, { copyFormat: template }, colorName, autoPaste);
-    }
-
-    copyEmbedLinkToRectangularSelection(checking: boolean, autoPaste: boolean) {
-        const palette = this.lib.getColorPalette();
-        if (!palette || !palette.cropButtonEl) return false;
-
-        if (!checking) {
-            palette.startRectangularSelection(autoPaste);
-        }
-
-        return true;
     }
 
     createCanvasCardFromSelection(checking: boolean) {
@@ -576,35 +543,6 @@ export class PDFPlusCommands extends PDFPlusLibSubmodule {
         if (!checking) {
             toolbar.pageInputEl.focus();
             toolbar.pageInputEl.select();
-        }
-        return true;
-    }
-
-    showCopyFormatMenu(checking: boolean) {
-        const palette = this.lib.getColorPalette();
-        if (!palette || !palette.actionMenuEl) return false;
-        if (!checking) {
-            palette.actionMenuEl.click();
-        }
-        return true;
-    }
-
-    showDisplayTextFormatMenu(checking: boolean) {
-        const palette = this.lib.getColorPalette();
-        if (!palette || !palette.displayTextFormatMenuEl) return false;
-        if (!checking) {
-            palette.displayTextFormatMenuEl.click();
-        }
-        return true;
-    }
-
-    setWriteFile(checking: boolean, writeFile: boolean) {
-        const palette = this.lib.getColorPalette();
-        if (!palette) return false;
-        if (!this.lib.isEditable(palette.child)) return false;
-        if (palette.writeFile === writeFile) return false;
-        if (!checking) {
-            palette.setWriteFile(writeFile);
         }
         return true;
     }

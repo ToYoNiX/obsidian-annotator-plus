@@ -1,28 +1,15 @@
-import { Keymap, Menu, MenuItem, Notice, Platform, TFile } from 'obsidian';
+import { Menu, Notice, Platform, TFile } from 'obsidian';
 
 import PDFPlus from 'main';
 import { PDFOutlineItem, PDFOutlines } from 'lib/outlines';
-import { PDFOutlineMoveModal, PDFOutlineTitleModal, PDFComposerModal, PDFAnnotationDeleteModal, PDFAnnotationEditModal } from 'modals';
+import { PDFOutlineMoveModal, PDFOutlineTitleModal, PDFComposerModal } from 'modals';
 import { PDFOutlineTreeNode, PDFViewerChild } from 'typings';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { PDFBacklinkCache } from 'lib/pdf-backlink-index';
-import { addProductMenuItems, getSelectedItemsRecursive, fixOpenSubmenu, registerVimKeybindsToMenu } from 'utils/menu';
-import { DEFAULT_SETTINGS, NamedTemplate } from 'settings';
-import { ColorPalette } from 'color-palette';
-import { PDFPlusComponent } from 'lib/component';
 
 
 export const onContextMenu = async (plugin: PDFPlus, child: PDFViewerChild, evt: MouseEvent): Promise<void> => {
     if (!child.palette) return;
-
-    if (plugin.isTouchInteraction(evt)) {
-        // The menu may have just been opened by "Show the menu after selecting text with a finger"
-        if (Date.now() - plugin.lastTouchMenuTime < 1000) {
-            evt.preventDefault();
-            return;
-        }
-        plugin.lastTouchMenuTime = Date.now();
-    }
 
     // take from app.js
     if (Platform.isDesktopApp) {
@@ -52,13 +39,14 @@ export const onContextMenu = async (plugin: PDFPlus, child: PDFViewerChild, evt:
 
 export async function showContextMenu(plugin: PDFPlus, child: PDFViewerChild, evt: MouseEvent) {
     const menu = await PDFPlusContextMenu.fromMouseEvent(plugin, child, evt);
+    if (!menu.items.length) return;
 
     child.clearEphemeralUI();
     menu.showAtMouseEvent(evt);
     if (child.pdfViewer.isEmbed) evt.preventDefault();
 }
 
-export async function showContextMenuAtSelection(plugin: PDFPlus, child: PDFViewerChild, selection: Selection, touch = false) {
+export async function showContextMenuAtSelection(plugin: PDFPlus, child: PDFViewerChild, selection: Selection) {
     if (!selection || !selection.focusNode || selection.isCollapsed) {
         return;
     }
@@ -73,8 +61,9 @@ export async function showContextMenuAtSelection(plugin: PDFPlus, child: PDFView
     range.setEnd(focusNode, focusOffset);
     const { x, y } = range.getBoundingClientRect();
 
-    const menu = new PDFPlusContextMenu(plugin, child, touch);
+    const menu = new PDFPlusContextMenu(plugin, child);
     await menu.addItems();
+    if (!menu.items.length) return;
     child.clearEphemeralUI();
     plugin.shownMenus.forEach((menu) => menu.hide());
     menu.showAtPosition({ x, y }, doc);
@@ -166,14 +155,6 @@ export const onThumbnailContextMenu = (plugin: PDFPlus, child: PDFViewerChild, e
                                 return;
                             }
                             lib.commands._dividePDF(file, pageNumber);
-                        });
-                })
-                .addSeparator()
-                .addItem((item) => {
-                    item.setTitle('Customize...')
-                        .setIcon('lucide-settings')
-                        .onClick(() => {
-                            plugin.openSettingTab().scrollToHeading('thumbnail');
                         });
                 });
         }
@@ -372,14 +353,6 @@ export const onOutlineItemContextMenu = (plugin: PDFPlus, child: PDFViewerChild,
                                     });
                             });
                     });
-            })
-            .addSeparator()
-            .addItem((item) => {
-                item.setTitle('Customize...')
-                    .setIcon('lucide-settings')
-                    .onClick(() => {
-                        plugin.openSettingTab().scrollToHeading('outline');
-                    });
             });
     }
 
@@ -443,27 +416,23 @@ export class PDFPlusMenu extends Menu {
     }
 }
 
+/**
+ * Annotator Plus: the context menu of a PDF viewer, cut down to
+ * "Annotate", "Target notes" (a submenu listing where the annotation goes) and "Copy text".
+ * Its width does not depend on the note names because they live in the submenu.
+ */
 export class PDFPlusContextMenu extends PDFPlusMenu {
     child: PDFViewerChild;
-    currentSection: string | null;
-    /** Whether this menu was opened by a touch interaction (e.g. long press), in which case it is made finger-friendly. */
+    /** Opened by a long press: use finger-friendly items. */
     touch: boolean;
 
     constructor(plugin: PDFPlus, child: PDFViewerChild, touch = false) {
         super(plugin);
         this.child = child;
-        this.currentSection = null;
         this.touch = touch;
         this.setUseNativeMenu(false);
-        this.addSections(DEFAULT_SETTINGS.contextMenuConfig.map(({ id }) => id));
-
-        if (touch && plugin.settings.touchLargeMenuItems) {
-            this.dom.addClass('annotator-plus-touch-menu');
-        }
-
-        if (plugin.settings.enableVimInContextMenu) {
-            registerVimKeybindsToMenu(this);
-        }
+        this.addSections(['annotate', 'text']);
+        if (touch) this.dom.addClass('annotator-plus-touch-menu');
     }
 
     static async fromMouseEvent(plugin: PDFPlus, child: PDFViewerChild, evt: MouseEvent) {
@@ -476,57 +445,42 @@ export class PDFPlusContextMenu extends PDFPlusMenu {
         return this.child.containerEl.win;
     }
 
-    addItem(cb: (item: MenuItem) => any): this {
-        if (this.currentSection) {
-            return super.addItem((item) => {
-                cb(item);
-                item.setSection(this.currentSection!);
-            });
-        }
-        return super.addItem(cb);
-    }
-
-    /** Adds a flat (no submenus) list of the copy formats under the "Annotate" section. */
-    addAnnotateItems(onClick: (copyFormat: string) => any) {
-        const { child, lib } = this;
-        const file = child.file;
+    /** "Annotate" and the "Target notes" submenu. */
+    private addAnnotateItems(onClick: () => any) {
+        const file = this.child.file;
         if (!file) return;
-
-        const target = lib.annotate.describeTargets(file);
-        let title: string;
-        if (target) {
-            title = `Annotate in "${target}"`;
-        } else if (this.settings.annotationFallback === 'clipboard') {
-            title = 'Annotate (no linked note: will copy)';
-        } else {
-            title = 'Annotate (no linked note)';
-        }
 
         this.addItem((item) => {
             item.setSection('annotate')
-                .setTitle(title)
+                .setTitle('Annotate')
                 .setIcon('lucide-notebook-pen')
-                .setDisabled(true);
+                .onClick(onClick);
         });
 
-        const hidden = this.settings.annotateMenuHiddenFormats;
-        const activeIndex = child.palette?.actionIndex ?? -1;
-        this.settings.copyCommands.forEach(({ name, template }, index) => {
-            if (hidden.includes(name)) return;
-            this.addItem((item) => {
-                item.setSection('annotate')
-                    .setTitle(name)
-                    .setIcon(index === activeIndex ? 'lucide-check' : 'lucide-text-quote')
-                    .onClick(() => onClick(template));
-            });
+        this.addItem((item) => {
+            item.setSection('annotate')
+                .setTitle('Target notes')
+                .setIcon('lucide-files');
+            const submenu = item.setSubmenu();
+            if (this.touch) submenu.dom.addClass('annotator-plus-touch-menu');
+            const targets = this.lib.annotate.getTargets(file);
+            for (const note of targets) {
+                submenu.addItem((noteItem) => {
+                    noteItem.setTitle(note.basename).setIcon('lucide-file-text');
+                });
+            }
+            if (!targets.length) {
+                submenu.addItem((noteItem) => {
+                    noteItem.setTitle('No note links to this PDF: Annotate copies instead')
+                        .setDisabled(true);
+                });
+            }
         });
     }
 
-    // TODO: divide into smaller methods
     async addItems(evt?: MouseEvent) {
-        const { child, plugin, lib, app } = this;
+        const { child, lib, app } = this;
         const pdfViewer = child.pdfViewer.pdfViewer;
-        // const canvas = lib.workspace.getActiveCanvasView()?.canvas;
 
         const selectionObj = this.win.getSelection();
         const pageAndSelection = lib.copyLink.getPageAndTextRangeFromSelection(selectionObj)
@@ -536,321 +490,40 @@ export class PDFPlusContextMenu extends PDFPlusMenu {
         const { page: pageNumber, selection } = pageAndSelection;
         const selectedText = lib.toSingleLine(selectionObj?.toString() ?? '');
 
-        const isVisible = (id: string) => {
-            return this.settings.contextMenuConfig.find((section) => section.id === id)?.visible;
-        };
+        if (selectedText) {
+            if (selection) {
+                this.addAnnotateItems(() => lib.annotate.annotateSelection(false));
+            }
 
-        // If macOS, add "look up selection" action
-        if (Platform.isMacOS && Platform.isDesktopApp && this.win.electron && selectedText && isVisible('action')) {
             this.addItem((item) => {
-                return item
-                    .setSection('action')
-                    .setTitle(`Look up "${selectedText.length <= 25 ? selectedText : selectedText.slice(0, 24).trim() + '…'}"`)
-                    .setIcon('lucide-library')
+                item.setSection('text')
+                    .setTitle('Copy text')
+                    .setIcon('lucide-copy')
                     .onClick(() => {
-                        // @ts-ignore
-                        this.win.electron!.remote.getCurrentWebContents().showDefinitionForSelection();
+                        navigator.clipboard.writeText(this.settings.copyAsSingleLine ? selectedText : (selectionObj?.toString() ?? ''));
                     });
             });
         }
 
-        //// Add items ////
-
-        const flat = this.touch && this.settings.touchFlatMenu;
-
-        // Annotator Plus: add the selection to the notes that link to this PDF //
-        if (selectedText && selection && child.palette && isVisible('annotate')) {
-            const palette = child.palette;
-            this.addAnnotateItems((copyFormat) => {
-                lib.annotate.annotateSelection(false, { copyFormat, displayTextFormat: palette.getDisplayTextFormat() }, palette.getColorName());
-            });
-        }
-
-        if (selectedText) {
-            // copy with custom formats //
-
-            if (selectedText && selection && child.palette) {
-                if (isVisible('selection')) {
-                    PDFPlusProductMenuComponent
-                        .create(this, child.palette)
-                        .setSection('selection', 'Copy link to selection', 'lucide-copy')
-                        .setFlat(flat)
-                        .addItems(plugin.settings.selectionProductMenuConfig)
-                        .onItemClick(({ copyFormat, displayTextFormat, colorName }) => {
-                            lib.copyLink.copyLinkToSelection(false, { copyFormat, displayTextFormat }, colorName ?? undefined, false, false);
-                        });
-                }
-
-                // // Create a Canvas card
-                // if (canvas && plugin.settings.canvasContextMenu) {
-                //     for (const { name, template } of formats) {
-                //         this.addItem((item) => {
-                //             return item
-                //                 .setSection('selection-canvas')
-                //                 .setTitle(`Create Canvas card from selection with format "${name}"`)
-                //                 .setIcon('lucide-sticky-note')
-                //                 .onClick(() => {
-                //                     lib.copyLink.makeCanvasTextNodeFromSelection(false, canvas, template, colorName);
-                //                 });
-                //         });
-                //     }
-                // }                    
-
-                if (lib.isEditable(child) && isVisible('write-file')) {
-                    PDFPlusProductMenuComponent
-                        .create(this, child.palette)
-                        .setSection('write-file', `Add ${plugin.settings.selectionBacklinkVisualizeStyle} to file`, 'lucide-edit')
-                        .setFlat(flat)
-                        .setShowNoColorButton(false)
-                        .addItems(plugin.settings.writeFileProductMenuConfig)
-                        .onItemClick(({ copyFormat, displayTextFormat, colorName }) => {
-                            lib.copyLink.writeHighlightAnnotationToSelectionIntoFileAndCopyLink(false, { copyFormat, displayTextFormat }, colorName ?? undefined);
-                        });
-                }
-            }
-        }
-
-        // Get annotation & annotated text
+        // An annotation stored in the PDF file itself (e.g. a highlight made in another app)
         const pageView = child.getPage(pageNumber);
         const annot = evt && child.getAnnotationFromEvt(pageView, evt);
-        let annotatedText: string | null = null;
+        if (annot && !selectedText && annot.data.subtype !== 'Link') {
+            const { id } = lib.getAnnotationInfoFromAnnotationElement(annot);
+            const annotatedText = await child.getAnnotatedText(pageView, id);
 
-        await (async () => {
-            if (annot) {
-                const { id } = lib.getAnnotationInfoFromAnnotationElement(annot);
-                annotatedText = await child.getAnnotatedText(pageView, id);
+            this.addAnnotateItems(() => lib.annotate.annotateAnnotation(child, pageNumber, id));
 
-                // Annotator Plus: add the annotation to the notes that link to this PDF //
-                if (child.palette && isVisible('annotate') && !selectedText) {
-                    const palette = child.palette;
-                    this.addAnnotateItems((copyFormat) => {
-                        lib.copyLink.copyLinkToAnnotation(child, false, { copyFormat, displayTextFormat: palette.getDisplayTextFormat() }, pageNumber, id, false, true, { explicitFormat: true });
-                    });
-                }
-
-                // copy link to annotation with custom formats //
-
-                if (child.palette && isVisible('annotation')) {
-                    PDFPlusProductMenuComponent
-                        .create(this, child.palette)
-                        .setSection('annotation', 'Copy link to annotation', 'lucide-copy')
-                        .setFlat(flat)
-                        .addItems(plugin.settings.annotationProductMenuConfig)
-                        .onItemClick(({ copyFormat, displayTextFormat }) => {
-                            lib.copyLink.copyLinkToAnnotation(child, false, { copyFormat, displayTextFormat }, pageNumber, id, false, true, false);
-                        });
-                }
-
-                // // Createa a Canvas card
-                // if (canvas && plugin.settings.canvasContextMenu) {
-                //     for (const { name, template } of formats) {
-                //         this.addItem((item) => {
-                //             return item
-                //                 .setSection('annotation-canvas')
-                //                 .setTitle(`Create Canvas card from annotation with format "${name}"`)
-                //                 .setIcon('lucide-sticky-note')
-                //                 .onClick(() => {
-                //                     lib.copyLink.makeCanvasTextNodeFromAnnotation(false, canvas, child, template, pageNumber, id);
-                //                 });
-                //         });
-                //     }
-                // }
-
-                // edit & delete annotation //
-                if (lib.isEditable(child) && isVisible('modify-annotation')) {
-                    if (plugin.settings.enableAnnotationContentEdit && PDFAnnotationEditModal.isSubtypeSupported(annot.data.subtype)) {
-                        const subtype = annot.data.subtype;
-                        this.addItem((item) => {
-                            return item
-                                .setSection('modify-annotation')
-                                .setTitle('Edit annotation')
-                                .setIcon('lucide-pencil')
-                                .onClick(() => {
-                                    if (child.file) {
-                                        PDFAnnotationEditModal
-                                            .forSubtype(subtype, plugin, child.file, pageNumber, id)
-                                            .open();
-                                    }
-                                });
-                        });
-                    }
-
-                    if (plugin.settings.enableAnnotationDeletion) {
-                        this.addItem((item) => {
-                            return item
-                                .setSection('modify-annotation')
-                                .setTitle('Delete annotation')
-                                .setIcon('lucide-trash')
-                                .onClick(() => {
-                                    if (child.file) {
-                                        new PDFAnnotationDeleteModal(plugin, child.file, pageNumber, id)
-                                            .openIfNeccessary();
-                                    }
-                                });
-                        });
-                    }
-                }
-
-                if (annot.data.subtype === 'Link' && isVisible('link')) {
-                    const doc = child.pdfViewer.pdfViewer?.pdfDocument;
-                    if ('dest' in annot.data && typeof annot.data.dest === 'string' && doc && child.file) {
-                        const destId = annot.data.dest;
-                        const file = child.file;
-                        // copy PDF internal link as Obsidian wikilink (or markdown link) //
-                        this.addItem((item) => {
-                            item.setSection('link')
-                                .setTitle('Copy PDF link')
-                                .setIcon('lucide-copy')
-                                .onClick(async () => {
-                                    const subpath = await lib.destIdToSubpath(destId, doc);
-                                    if (typeof subpath === 'string') {
-                                        let display = annotatedText;
-                                        if (!display && annot.data.rect) {
-                                            display = child.getTextByRect(pageView, annot.data.rect);
-                                        }
-                                        const link = lib.generateMarkdownLink(file, '', subpath, display ?? undefined).slice(1);
-                                        // How does the electron version differ?
-                                        navigator.clipboard.writeText(link);
-                                        plugin.lastCopiedDestInfo = { file, destName: destId };
-                                    }
-                                });
-                        });
-
-                        if (plugin.lib.isCitationId(destId)) {
-                            this.addItem((item) => {
-                                item.setSection('link')
-                                    .setTitle('Search on Google Scholar')
-                                    .setIcon('lucide-search')
-                                    .onClick(() => {
-                                        const url = this.child.bib?.getGoogleScholarSearchUrlFromDest(destId);
-
-                                        if (typeof url !== 'string') {
-                                            new Notice(`${plugin.manifest.name}: Failed to find bibliographic information.`);
-                                            return;
-                                        }
-
-                                        window.open(url, '_blank');
-                                    });
-                            });
-                        }
-                    }
-
-                    if ('url' in annot.data && typeof annot.data.url === 'string') {
-                        const url = annot.data.url;
-
-                        this.currentSection = 'link';
-                        app.workspace.handleExternalLinkContextMenu(this, url);
-                        this.currentSection = null;
-                    }
-                }
-            }
-        })();
-
-        // Add a PDF internal link to selection
-        if (selectedText && selection
-            && lib.isEditable(child)
-            && plugin.lastCopiedDestInfo
-            && plugin.lastCopiedDestInfo.file === child.file
-            && isVisible('link')) {
-            if ('destArray' in plugin.lastCopiedDestInfo) {
-                const destArray = plugin.lastCopiedDestInfo.destArray;
+            if (annotatedText) {
                 this.addItem((item) => {
-                    return item
-                        .setSection('link')
-                        .setTitle('Paste copied PDF link to selection')
-                        .setIcon('lucide-clipboard-paste')
+                    item.setSection('text')
+                        .setTitle('Copy text')
+                        .setIcon('lucide-copy')
                         .onClick(() => {
-                            lib.highlight.writeFile.addLinkAnnotationToSelection(destArray);
-                        });
-                });
-            } else if ('destName' in plugin.lastCopiedDestInfo) {
-                const destName = plugin.lastCopiedDestInfo.destName;
-                this.addItem((item) => {
-                    return item
-                        .setSection('link')
-                        .setTitle('Paste copied link to selection')
-                        .setIcon('lucide-clipboard-paste')
-                        .onClick(() => {
-                            lib.highlight.writeFile.addLinkAnnotationToSelection(destName);
+                            navigator.clipboard.writeText(annotatedText);
                         });
                 });
             }
-        }
-
-        // copy selected text only //
-        if (selectedText && isVisible('text')) {
-            this.addItem((item) => {
-                return item
-                    .setSection('text')
-                    .setTitle('Copy selected text')
-                    .setIcon('lucide-copy')
-                    .onClick(() => {
-                        // How does the electron version differ?
-                        navigator.clipboard.writeText(this.plugin.settings.copyAsSingleLine ? selectedText : (selectionObj?.toString() ?? ''));
-                    });
-            });
-        }
-
-        // copy annotated text only //
-        if (annotatedText && isVisible('text')) {
-            this.addItem((item) => {
-                return item
-                    .setSection('text')
-                    .setTitle('Copy annotated text')
-                    .setIcon('lucide-copy')
-                    .onClick(() => {
-                        // How does the electron version differ?
-                        navigator.clipboard.writeText(annotatedText!);
-                    });
-            });
-        }
-
-        if (selectedText && selection && isVisible('search')) {
-            this.addItem((item) => {
-                item.setSection('search')
-                    .setTitle('Copy link to search')
-                    .setIcon('lucide-search')
-                    .onClick(() => {
-                        lib.copyLink.copyLinkToSearch(false, child, pageNumber, selectedText.trim());
-                    });
-            });
-        }
-
-        if (lib.speech.isEnabled() && selectedText && isVisible('speech')) {
-            this.addItem((item) => {
-                item.setSection('speech')
-                    .setTitle('Read aloud selected text')
-                    .setIcon('lucide-speech')
-                    .onClick(() => {
-                        lib.speech.speak(selectedText);
-                    });
-            });
-        }
-
-        if (!this.items.length && isVisible('page')) {
-            this.addItem((item) => {
-                item.setSection('page')
-                    .setTitle('Copy link to page')
-                    .setIcon('lucide-copy')
-                    .onClick((evt) => {
-                        const link = child.getMarkdownLink(`#page=${pageNumber}`, child.getPageLinkAlias(pageNumber));
-                        evt.win.navigator.clipboard.writeText(link);
-                        const file = child.file;
-                        if (file) plugin.lastCopiedDestInfo = { file, destArray: [pageNumber - 1, 'XYZ', null, null, null] };
-                    });
-            });
-        }
-
-        if (this.items.length && isVisible('settings') && !(this.touch && this.settings.touchHideCustomizeItem)) {
-            this.addItem((item) => {
-                item.setSection('settings')
-                    .setIcon('lucide-settings')
-                    .setTitle('Customize menu...')
-                    .onClick(() => {
-                        this.plugin.openSettingTab()
-                            .scrollToHeading('context-menu');
-                    });
-            });
         }
 
         app.workspace.trigger('pdf-menu', this, {
@@ -858,243 +531,6 @@ export class PDFPlusContextMenu extends PDFPlusMenu {
             selection: selectedText,
             annot
         });
-    }
-}
-
-
-type PDFPlusProductMenuOptions = ReturnType<PDFPlusProductMenuComponent['getOptionsFromColorPalette']>;
-
-export class PDFPlusProductMenuComponent extends PDFPlusComponent {
-    rootMenu: Menu;
-    palette: ColorPalette;
-    clickItemCallback: ((options: { colorName: string | null, copyFormat: string, displayTextFormat: string }) => any) | null = null;
-
-    itemToColorName = new Map<MenuItem, string | null>;
-    itemToCopyFormat = new Map<MenuItem, string>;
-    itemToDisplayTextFormat = new Map<MenuItem, string>;
-
-    section?: string;
-    sectionTitle?: string;
-    sectionIcon?: string;
-
-    showNoColorButton: boolean;
-    /** If true, only the first level of the nested menu is shown (nested menus can't be opened by touch). */
-    flat = false;
-
-    protected constructor(rootMenu: Menu, palette: ColorPalette) {
-        super(palette.plugin);
-        this.rootMenu = rootMenu;
-        this.palette = palette;
-        this.showNoColorButton = this.settings.noColorButtonInColorPalette;
-    }
-
-    static create(rootMenu: Menu, palette: ColorPalette) {
-        return rootMenu.addChild(new PDFPlusProductMenuComponent(rootMenu, palette));
-    }
-
-    then(callback: (menuComponent: this) => any) {
-        callback(this);
-        return this;
-    }
-
-    setShowNoColorButton(showNoColorButton: boolean) {
-        this.showNoColorButton = showNoColorButton;
-        return this;
-    }
-
-    setFlat(flat: boolean) {
-        this.flat = flat;
-        return this;
-    }
-
-    setSection(section: string, sectionTitle?: string, sectionIcon?: string) {
-        this.section = section;
-        this.sectionTitle = sectionTitle;
-        this.sectionIcon = sectionIcon;
-        return this;
-    }
-
-    private addSectionTitle() {
-        if (this.section && this.sectionTitle) {
-            this.rootMenu.addItem((titleItem) => {
-                titleItem
-                    .setSection(this.section!)
-                    .setTitle(this.sectionTitle!)
-                    .setDisabled(true);
-                if (this.sectionIcon) {
-                    titleItem.setIcon(this.sectionIcon);
-                }
-            });
-        }
-    }
-
-    addItems(order: ('color' | 'display' | 'copy-format')[]) {
-        this.addSectionTitle();
-
-        // Nested menus don't work on the mobile app, so we limit the depth to 1.
-        // See also: https://github.com/RyotaUshio/obsidian-pdf-plus/issues/162
-        if (!Platform.isDesktopApp || this.flat) {
-            order = order.slice(0, 1);
-        }
-
-        addProductMenuItems(this.rootMenu, order.map((type) => {
-            switch (type) {
-                case 'color':
-                    return this.addColorItems.bind(this);
-                case 'copy-format':
-                    return this.addCopyFormatItems.bind(this);
-                case 'display':
-                    return this.addDisplayTextItems.bind(this);
-            }
-        }), {
-            clickableParentItem: true,
-            vim: this.settings.enableVimInContextMenu,
-        });
-
-        return this;
-    }
-
-    private addColorItems(menu: Menu) {
-        const colorNames = Object.keys(this.settings.colors);
-        const selectedColorName = this.palette.getState().selectedColorName;
-        const selectedColorIndex = selectedColorName
-            ? colorNames
-                .map((name) => name.toLowerCase())
-                .indexOf(selectedColorName.toLowerCase())
-            : -1;
-
-        for (let i = this.showNoColorButton ? -1 : 0; i < colorNames.length; i++) {
-            menu.addItem((item) => {
-                item.setTitle(i >= 0 ? colorNames[i] : 'Don\'t specify color')
-                    .onClick((evt) => {
-                        this.finish({ colorName: i >= 0 ? colorNames[i] : null }, evt);
-                    });
-
-                if (menu !== this.rootMenu) item.setChecked(i === selectedColorIndex);
-
-                if (this.section && menu === this.rootMenu) item.setSection(this.section);
-
-                this.itemToColorName.set(item, i >= 0 ? colorNames[i] : null);
-
-                const hex = i >= 0 ? this.settings.colors[colorNames[i]] : 'transparent';
-                item.dom.addClass('pdf-plus-color-menu-item');
-                item.titleEl.before(createDiv('pdf-plus-color-indicator', (el) => {
-                    el.setCssStyles({ backgroundColor: hex });
-                }));
-            });
-        }
-
-        fixOpenSubmenu(menu, 100);
-    }
-
-    private addNamedTemplateItems(menu: Menu, templates: NamedTemplate[], checkedIndex: number, map: Map<MenuItem, string>, onClick: (template: NamedTemplate, evt: MouseEvent | KeyboardEvent) => any) {
-        for (let i = 0; i < templates.length; i++) {
-            menu.addItem((item) => {
-                item.setTitle(templates[i].name)
-                    .onClick((evt) => {
-                        onClick(templates[i], evt);
-                    });
-
-                if (menu !== this.rootMenu) item.setChecked(i === checkedIndex);
-
-                map.set(item, templates[i].template);
-
-                if (this.section && menu === this.rootMenu) item.setSection(this.section);
-            });
-        }
-
-        fixOpenSubmenu(menu, 100);
-    }
-
-    private addDisplayTextItems(menu: Menu) {
-        this.addNamedTemplateItems(
-            menu,
-            this.settings.displayTextFormats,
-            this.palette.getState().displayTextFormatIndex,
-            this.itemToDisplayTextFormat,
-            ({ template }, evt) => this.finish({ displayTextFormat: template }, evt)
-        );
-    }
-
-    private addCopyFormatItems(menu: Menu) {
-        this.addNamedTemplateItems(
-            menu,
-            this.settings.copyCommands,
-            this.palette.getState().actionIndex,
-            this.itemToCopyFormat,
-            ({ template }, evt) => this.finish({ copyFormat: template }, evt)
-        );
-    }
-
-    private getOptionsFromColorPalette() {
-        return {
-            colorName: this.palette.getColorName(),
-            copyFormat: this.palette.getCopyFormat(),
-            displayTextFormat: this.palette.getDisplayTextFormat()
-        };
-    }
-
-    private getOptions(overrides: Partial<PDFPlusProductMenuOptions>) {
-        const options = this.getOptionsFromColorPalette();
-
-        // On the mobile app, nested menus don't work.
-        // See https://github.com/RyotaUshio/obsidian-pdf-plus/issues/168
-        if (Platform.isDesktopApp && !this.flat) {
-            const { items } = getSelectedItemsRecursive(this.rootMenu);
-            for (const item of items) {
-                if (this.itemToColorName.has(item)) {
-                    options.colorName = this.itemToColorName.get(item)!;
-                } else if (this.itemToCopyFormat.has(item)) {
-                    options.copyFormat = this.itemToCopyFormat.get(item)!;
-                } else if (this.itemToDisplayTextFormat.has(item)) {
-                    options.displayTextFormat = this.itemToDisplayTextFormat.get(item)!;
-                }
-            }
-        }
-
-        Object.assign(options, overrides);
-
-        return options;
-    }
-
-    private updateColorPaletteState(options: PDFPlusProductMenuOptions) {
-        const selectedColorName = options.colorName;
-        const actionIndex = this.settings.copyCommands.findIndex(({ template }) => template === options.copyFormat);
-        const displayTextFormatIndex = this.settings.displayTextFormats.findIndex(({ template }) => template === options.displayTextFormat);
-
-        this.palette.setState({
-            selectedColorName,
-            actionIndex,
-            displayTextFormatIndex,
-        });
-
-        // TODO: Refactor color palette
-        if (this.settings.syncColorPaletteItem && this.settings.syncDefaultColorPaletteItem) {
-            this.settings.defaultColorPaletteItemIndex = selectedColorName ? (Object.keys(this.settings.colors).indexOf(selectedColorName) + 1) : 0;
-        }
-        if (this.settings.syncColorPaletteAction && this.settings.syncDefaultColorPaletteAction) {
-            this.settings.defaultColorPaletteActionIndex = actionIndex;
-        }
-        if (this.plugin.settings.syncDisplayTextFormat && this.plugin.settings.syncDefaultDisplayTextFormat) {
-            this.plugin.settings.defaultDisplayTextFormatIndex = displayTextFormatIndex;
-        }
-
-        this.plugin.trigger('color-palette-state-change', { source: this.palette });
-    }
-
-    private finish(optionOverrides: Partial<PDFPlusProductMenuOptions>, evt: MouseEvent | KeyboardEvent) {
-        const options = this.getOptions(optionOverrides);
-
-        if (this.settings.updateColorPaletteStateFromContextMenu && !Keymap.isModifier(evt, 'Mod')) {
-            this.updateColorPaletteState(options);
-        }
-
-        this.clickItemCallback?.(options);
-        this.rootMenu.hide();
-    }
-
-    onItemClick(callback: (options: { colorName: string | null, copyFormat: string, displayTextFormat: string }) => any) {
-        this.clickItemCallback = callback;
     }
 }
 

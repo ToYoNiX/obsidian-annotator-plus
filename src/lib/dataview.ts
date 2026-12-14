@@ -130,14 +130,7 @@ export class DataviewInlineFieldsModal extends PDFPlusModal {
         this.contentEl.createEl('p', {
             text: createFragment((el) => el.append(
                 'For the ',
-                createEl('a', {
-                    text: '"Property to associate a markdown file to a PDF file"'
-                }, (a) => {
-                    a.onclick = () => {
-                        this.plugin.openSettingTab().scrollTo('proxyMDProperty');
-                    };
-                    setTooltip(a, 'Open in Annotator Plus settings', { placement: 'top' });
-                }),
+                '"Property to associate a markdown file to a PDF file"',
                 ' setting, ',
                 createEl('a', { text: 'Dataview', href: 'obsidian://show-plugin?id=dataview' }),
                 `'s inline field syntax such as `,

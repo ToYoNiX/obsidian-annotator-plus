@@ -1,4 +1,4 @@
-import { ButtonComponent, HoverPopover, HoverParent, Platform, FileSystemAdapter, Notice, ExtraButtonComponent, Events } from 'obsidian';
+import { ButtonComponent, HoverPopover, HoverParent, Platform, FileSystemAdapter, Notice, Events } from 'obsidian';
 import { PDFDocumentProxy } from 'pdfjs-dist';
 
 import PDFPlus from 'main';
@@ -159,14 +159,7 @@ export class BibliographyManager extends PDFPlusComponent {
                     if ('code' in err && err.code === 'ENOENT') {
                         const msg = `${plugin.manifest.name}: AnyStyle not found at the path "${anystylePath}".`;
                         if (plugin.settings.anystylePath) {
-                            const notice = new Notice(msg, 8000);
-                            notice.noticeEl.appendText(' Click ');
-                            notice.noticeEl.createEl('a', { text: 'here' }, (anchorEl) => {
-                                anchorEl.addEventListener('click', () => {
-                                    plugin.openSettingTab().scrollTo('anystylePath');
-                                });
-                            });
-                            notice.noticeEl.appendText(' to update the path.');
+                            new Notice(msg, 8000);
                             console.error(msg);
                         }
                         else console.warn(msg);
@@ -417,12 +410,6 @@ export class BibliographyDom extends PDFPlusComponent {
                         return;
                     }
                     window.open(url);
-                });
-            new ExtraButtonComponent(el)
-                .setIcon('lucide-settings')
-                .setTooltip('Customize...')
-                .onClick(() => {
-                    this.plugin.openSettingTab().scrollToHeading('citation');
                 });
         });
     }

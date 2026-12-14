@@ -282,22 +282,6 @@ export class PDFAnnotationEditModal extends PDFAnnotationModal {
                     this.previewEl = setting.controlEl.createDiv('preview-container markdown-rendered');
                     if (this.plugin.settings.renderMarkdownInStickyNote) {
                         setting.setDesc(`Press ${this.app.hotkeyManager.printHotkeyForCommand('markdown:toggle-preview')} to toggle preview.`);
-                    } else {
-                        setting.setDesc(createFragment((el) => {
-                            const anchorEl = createEl('a', {
-                                text: '"Render markdown in annotation popups when the annotation has text contents"',
-                             }, (el) => {
-                                el.onclick = (evt) => {
-                                    const tab = this.plugin.openSettingTab();
-                                    tab.scrollTo('renderMarkdownInStickyNote', { behavior: 'smooth' });
-                                    tab.updateHeaderElClassOnScroll(evt);
-                                };
-                             });
-                                
-                            el.append('Tip: There is an option called ');
-                            el.append(anchorEl);
-                            el.append('.');
-                        }));
                     }
                 })
                 .addTextArea((textarea) => {

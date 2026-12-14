@@ -1,10 +1,10 @@
-import { Component, MarkdownRenderer, Notice, TFile, debounce, setIcon, setTooltip, Keymap, Menu, Platform, requireApiVersion, apiVersion } from 'obsidian';
+import { Component, MarkdownRenderer, Notice, TFile, debounce, setIcon, setTooltip, Keymap, Platform, requireApiVersion, apiVersion } from 'obsidian';
 import { around } from 'monkey-around';
 import { PDFDocumentProxy } from 'pdfjs-dist';
 
 import PDFPlus from 'main';
 import { PDFAnnotationDeleteModal, PDFAnnotationEditModal } from 'modals';
-import { onContextMenu, onOutlineContextMenu, onThumbnailContextMenu, showContextMenu, showContextMenuAtSelection } from 'context-menu';
+import { onContextMenu, onOutlineContextMenu, onThumbnailContextMenu, showContextMenu } from 'context-menu';
 import { registerAnnotationPopupDrag, registerOutlineDrag, registerThumbnailDrag } from 'drag';
 import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor, PDFExternalLinkPostProcessor } from 'post-process';
 import { patchPDFOutlineViewer } from 'patchers';
@@ -225,18 +225,8 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                         }
 
                         // On a touch screen, the selection is usually adjusted several times (and a long press
-                        // to open the context menu also ends with pointerup), so copying/annotating on every
-                        // pointerup is not what the user wants. Open the menu instead if requested.
-                        if (plugin.isTouchInteraction(evt) && !plugin.settings.touchAutoCopy) {
-                            if (plugin.settings.touchShowMenuAfterSelection && evt.win.getSelection()?.toString()) {
-                                evt.win.setTimeout(() => {
-                                    const selection = evt.win.getSelection();
-                                    if (!selection?.toString()) return;
-                                    if (Date.now() - plugin.lastTouchMenuTime < 1000) return;
-                                    plugin.lastTouchMenuTime = Date.now();
-                                    showContextMenuAtSelection(plugin, this, selection, true);
-                                }, 300);
-                            }
+                        // to open the context menu also ends with pointerup), so don't auto-copy on every pointerup.
+                        if (plugin.isTouchInteraction(evt)) {
                             viewerContainerEl.removeEventListener('pointerup', onPointerUp);
                             isModEvent = false;
                             return;
@@ -385,7 +375,6 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                         this.externalFileUrl = redirectTo;
 
                         if (this.palette && this.palette.paletteEl) {
-                            this.palette.removeWriteFileToggle();
                             this.palette.addImportButton(this.palette.paletteEl);
                         }
                     }
@@ -957,19 +946,6 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                                 });
                             });
                         }
-                    });
-
-                    popupMetaEl.addEventListener('contextmenu', (evt) => {
-                        new Menu()
-                            .addItem((item) => {
-                                item.setTitle('Customize...')
-                                    .setIcon('lucide-settings')
-                                    .onClick(() => {
-                                        plugin.openSettingTab().scrollToHeading('annot');
-                                    });
-                            })
-                            .showAtMouseEvent(evt);
-                        evt.preventDefault();
                     });
                 };
 

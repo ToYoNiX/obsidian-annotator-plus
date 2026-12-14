@@ -4,12 +4,11 @@ import * as pdflib from '@cantoo/pdf-lib';
 import { patchPDFView, patchPDFInternals, patchBacklink, patchWorkspace, patchPagePreview, patchClipboardManager, patchPDFInternalFromPDFEmbed, patchMenu } from 'patchers';
 import { PDFPlusLib } from 'lib';
 import { AutoCopyMode } from 'auto-copy';
-import { AutoAnnotateMode } from 'auto-annotate';
 import { ColorPalette } from 'color-palette';
 import { DomManager } from 'dom-manager';
 import { PDFCroppedEmbed } from 'pdf-cropped-embed';
-import { DEFAULT_SETTINGS, NamedTemplate, PDFPlusSettings, PDFPlusSettingTab } from 'settings';
-import { subpathToParams, OverloadParameters, focusObsidian, isTargetHTMLElement, KeysOfType } from 'utils';
+import { DEFAULT_SETTINGS, PDFPlusSettings, PDFPlusSettingTab } from 'settings';
+import { subpathToParams, OverloadParameters, focusObsidian, isTargetHTMLElement } from 'utils';
 import { DestArray, PDFEmbed, PDFView, PDFViewerChild, PDFViewerComponent, Rect } from 'typings';
 import { InstallerVersionModal } from 'modals';
 import { PDFExternalLinkPostProcessor, PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
@@ -29,7 +28,6 @@ export default class PDFPlus extends Plugin {
 	domManager: DomManager;
 	/** When loaded, just selecting a range of text in a PDF viewer will run the `copy-link-to-selection` command. */
 	autoCopyMode: AutoCopyMode;
-	autoAnnotateMode: AutoAnnotateMode;
 	/** A ribbon icon to toggle auto-focus mode */
 	autoFocusToggleIconEl: HTMLElement | null = null;
 	/** A ribbon icon to toggle auto-paste mode */
@@ -70,8 +68,6 @@ export default class PDFPlus extends Plugin {
 	/** The pointer type ('mouse', 'touch' or 'pen') of the last pointerdown event in a PDF viewer, and when it happened. */
 	lastPointerType: string | null = null;
 	lastPointerDownTime = 0;
-	/** When the context menu was last shown in response to a touch interaction. Used to avoid showing it twice. */
-	lastTouchMenuTime = 0;
 	/** Tracks the PDFViewerChild instance that an annotation popup was rendered on for the last time. */
 	lastAnnotationPopupChild: PDFViewerChild | null = null;
 	/** Stores the file and the explicit destination array corresponding to the last link copied with the "Copy link to current page view" command */
@@ -128,9 +124,6 @@ export default class PDFPlus extends Plugin {
 
 		this.addSettingTab(this.settingTab = new PDFPlusSettingTab(this));
 
-		this.registerStyleSettings();
-
-		this.checkDeprecatedSettings();
 		this.checkDataviewInlineFields();
 
 		this.registerAutoCheckForUpdates();
@@ -194,7 +187,20 @@ export default class PDFPlus extends Plugin {
 	}
 
 	async loadSettings() {
-		this.settings = Object.assign(this.getDefaultSettings(), await this.loadData());
+		const data = await this.loadData();
+		if (data && typeof data === 'object') {
+			// Annotator Plus: options removed when the settings were cut down to three
+			for (const key of [
+				'autoAnnotate', 'autoAnnotateToggleRibbonIcon', 'autoAnnotateIconName', 'annotationTarget', 'annotationFallback',
+				'annotationCreateHeading', 'annotationInsertPosition', 'annotationBlankLineBetweenBlocks', 'annotationTrimEmptyQuoteLines',
+				'annotationCopyFormat', 'annotationSkipDuplicates', 'annotationAlsoCopy', 'annotationShowNotice', 'annotationClearSelection',
+				'annotationScrollOpenNotes', 'annotateMenuHiddenFormats', 'touchMode', 'touchAutoCopy', 'touchShowMenuAfterSelection',
+				'touchFlatMenu', 'touchHideCustomizeItem', 'touchLargeMenuItems',
+			]) {
+				delete data[key];
+			}
+		}
+		this.settings = Object.assign(this.getDefaultSettings(), data);
 
 		this.setCitationIdRegex();
 
@@ -244,11 +250,6 @@ export default class PDFPlus extends Plugin {
 			});
 			// @ts-ignore
 			delete this.settings.aliasFormat;
-		}
-
-		// Annotator Plus: the "Annotate" section was added to the context menu
-		if (!this.settings.contextMenuConfig.some(({ id }) => id === 'annotate')) {
-			this.settings.contextMenuConfig.unshift({ id: 'annotate', visible: true });
 		}
 
 		if (this.settings.hasOwnProperty('showCopyLinkToSearchInContextMenu')) {
@@ -314,95 +315,6 @@ export default class PDFPlus extends Plugin {
 		}
 	}
 
-	checkDeprecatedSettings() {
-		if (document.querySelectorAll('.pdf-plus-deprecated-setting-notice').length > 0) {
-			return;
-		}
-
-		const showNotice = (settingId: keyof PDFPlusSettings, setMessage: (fragment: DocumentFragment, linkEl: HTMLAnchorElement) => void) => {
-
-			const notice = new Notice('', 0)
-				.setMessage(createFragment((el) => {
-					const linkEl = createEl('a', {
-						href: `obsidian://${this.manifest.id}?setting=` + settingId
-					});
-					el.append('Annotator Plus: ');
-					setMessage(el, linkEl);
-				}));
-			notice.containerEl.addClass('pdf-plus-deprecated-setting-notice');
-			notice.messageEl.setCssStyles({
-				color: 'var(--text-warning)',
-			});
-		};
-
-		if (this.settings.trimSelectionEmbed) {
-			showNotice('trimSelectionEmbed', (el, linkEl) => {
-				el.append('The option ');
-				linkEl.textContent = 'Trim selection/annotation embeds';
-				el.append(linkEl);
-				el.append(' is deprecated and will be removed in the near future. It is recommended to disable it and use the rectangular selection tool instead.');
-			});
-		}
-
-		const expressionUsesVariable = (expression: string, variable: string) => {
-			const regex = new RegExp(`\\b${variable}\\b`);
-			return regex.test(expression);
-		};
-
-		const templateUsesVariable = (template: string, variable: string) => {
-			for (const match of template.matchAll(/{{(.*?)}}/g)) {
-				if (expressionUsesVariable(match[1], variable)) {
-					return true;
-				}
-			}
-			return false;
-		};
-
-		const checkNamedTemplate = (settingId: KeysOfType<PDFPlusSettings, string | NamedTemplate[]>) => {
-			const setting = this.settings[settingId];
-			let shouldShowNotice = false;
-
-			if (typeof setting === 'string') {
-				shouldShowNotice = templateUsesVariable(setting, 'linkedFile') || templateUsesVariable(setting, 'linkedFileProperties');
-			} else if (Array.isArray(setting)) {
-				shouldShowNotice = setting.some(({ template }) => {
-					return templateUsesVariable(template, 'linkedFile') || templateUsesVariable(template, 'linkedFileProperties');
-				});
-			}
-
-			if (shouldShowNotice) {
-				showNotice(settingId, (el, linkEl) => {
-					el.append('The template variables ');
-					el.createEl('code', {
-						text: 'linkedFile'
-					});
-					el.append(' and ');
-					el.createEl('code', {
-						text: 'linkedFileProperties'
-					});
-					el.append(' are deprecated and will be removed in the near future. Please ');
-					linkEl.textContent = 'remove them from your templates';
-					el.append(linkEl);
-					el.append('.');
-				});
-			}
-		};
-
-		const settingIdsToCheck: KeysOfType<PDFPlusSettings, string | NamedTemplate[]>[] = [
-			'displayTextFormats',
-			'copyCommands',
-			'outlineLinkDisplayTextFormat',
-			'outlineLinkCopyFormat',
-			'thumbnailLinkDisplayTextFormat',
-			'thumbnailLinkCopyFormat',
-			'copyOutlineAsHeadingsDisplayTextFormat',
-			'copyOutlineAsListDisplayTextFormat',
-			'copyOutlineAsListFormat',
-			'copyOutlineAsHeadingsFormat',
-		];
-		settingIdsToCheck.forEach(checkNamedTemplate);
-	}
-
 	async checkDataviewInlineFields() {
 		withFilesWithInlineFields(this, (files) => {
 			if (files.length === 0) {
@@ -461,73 +373,10 @@ export default class PDFPlus extends Plugin {
 		this.citationIdRegex = new RegExp(sources.join('|'));
 	}
 
-	/**
-	 * Tell the Style Settings plugin to parse styles.css on load and unload
-	 * so that the Style Settings pane can be updated.
-	 */
-	private registerStyleSettings() {
-		// See https://github.com/mgmeyers/obsidian-style-settings?tab=readme-ov-file#plugin-support
-		this.app.workspace.trigger('parse-style-settings');
-		this.register(() => this.app.workspace.trigger('parse-style-settings'));
-	}
-
 	private registerRibbonIcons() {
 		this.autoCopyMode = new AutoCopyMode(this);
 		this.autoCopyMode.toggle(this.settings.autoCopy);
 		this.register(() => this.autoCopyMode.unload());
-
-		this.autoAnnotateMode = new AutoAnnotateMode(this);
-		this.autoAnnotateMode.toggle(this.settings.autoAnnotate);
-		this.register(() => this.autoAnnotateMode.unload());
-
-		if (this.settings.autoFocusToggleRibbonIcon) {
-			let menuShown = false;
-
-			this.autoFocusToggleIconEl = this.addRibbonIcon(this.settings.autoFocusIconName, `${this.manifest.name}: Toggle auto-focus`, () => {
-				if (!menuShown) this.toggleAutoFocus();
-			});
-			this.autoFocusToggleIconEl.toggleClass('is-active', this.settings.autoFocus);
-
-			this.registerDomEvent(this.autoFocusToggleIconEl, 'contextmenu', (evt) => {
-				if (menuShown) return;
-
-				const menu = new Menu();
-				menu.addItem((item) => {
-					item.setIcon('lucide-settings')
-						.setTitle('Customize...')
-						.onClick(() => {
-							this.openSettingTab().scrollToHeading('auto-focus');
-						});
-				});
-				menu.onHide(() => { menuShown = false; });
-				menu.showAtMouseEvent(evt);
-				menuShown = true;
-			});
-		}
-
-		if (this.settings.autoPasteToggleRibbonIcon) {
-			let menuShown = false;
-
-			this.autoPasteToggleIconEl = this.addRibbonIcon(this.settings.autoPasteIconName, `${this.manifest.name}: Toggle auto-paste`, () => {
-				if (!menuShown) this.toggleAutoPaste();
-			});
-			this.autoPasteToggleIconEl.toggleClass('is-active', this.settings.autoPaste);
-			this.registerDomEvent(this.autoPasteToggleIconEl, 'contextmenu', (evt) => {
-				if (menuShown) return;
-
-				const menu = new Menu();
-				menu.addItem((item) => {
-					item.setIcon('lucide-settings')
-						.setTitle('Customize...')
-						.onClick(() => {
-							this.openSettingTab().scrollToHeading('auto-paste');
-						});
-				});
-				menu.onHide(() => { menuShown = false; });
-				menu.showAtMouseEvent(evt);
-				menuShown = true;
-			});
-		}
 	}
 
 	toggleAutoFocusRibbonIcon(enable?: boolean) {
@@ -780,8 +629,6 @@ export default class PDFPlus extends Plugin {
 	 * Chromium reports the contextmenu event fired by a touch long press as a mouse event.
 	 */
 	isTouchInteraction(evt?: MouseEvent) {
-		if (this.settings.touchMode === 'always') return true;
-		if (this.settings.touchMode === 'never') return false;
 		if (this.lastPointerType && Date.now() - this.lastPointerDownTime < 10000) {
 			return this.lastPointerType === 'touch';
 		}
@@ -901,7 +748,7 @@ export default class PDFPlus extends Plugin {
 		}
 
 		if ('setting' in params) {
-			return this.settingTab.openFromObsidianUrl(params);
+			this.openSettingTab();
 		}
 	}
 
@@ -936,6 +783,13 @@ export default class PDFPlus extends Plugin {
 		return this.app.internalPlugins.plugins['page-preview']?.instance?.overrides?.[id]
 			?? this.app.workspace.hoverLinkSources[id]?.defaultMod
 			?? false;
+	}
+
+	/** The color selected in the color palette when a PDF is opened. */
+	getDefaultAnnotationColor(): string | null {
+		const names = Object.keys(this.settings.colors);
+		const wanted = this.settings.annotationDefaultColor.toLowerCase();
+		return names.find((name) => name.toLowerCase() === wanted) ?? names[0] ?? null;
 	}
 
 	openSettingTab(): PDFPlusSettingTab {

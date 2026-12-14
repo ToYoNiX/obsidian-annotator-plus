@@ -1,8 +1,4 @@
-
-import { AbstractInputSuggest, App, Command, FuzzyMatch, SearchResultContainer, TFile, TFolder, prepareFuzzySearch, renderResults, sortSearchResults } from 'obsidian';
-
-import PDFPlus from 'main';
-import { PDFPlusSettingTab } from 'settings';
+import { AbstractInputSuggest, App, FuzzyMatch, TFile, TFolder, prepareFuzzySearch, renderResults, sortSearchResults } from 'obsidian';
 
 
 type FuzzyInputSuggestOptions = {
@@ -88,48 +84,5 @@ export class FuzzyFolderSuggest extends FuzzyInputSuggest<TFolder> {
 
 	getItemText(file: TFolder) {
 		return file.path;
-	}
-}
-
-
-export class CommandSuggest extends AbstractInputSuggest<Command> {
-	plugin: PDFPlus;
-	inputEl: HTMLInputElement;
-	tab: PDFPlusSettingTab;
-
-	constructor(tab: PDFPlusSettingTab, inputEl: HTMLInputElement) {
-		super(tab.plugin.app, inputEl);
-		this.inputEl = inputEl;
-		this.plugin = tab.plugin;
-		this.tab = tab;
-	}
-
-	getSuggestions(query: string) {
-		const search = prepareFuzzySearch(query);
-		const commands = Object.values(this.plugin.app.commands.commands);
-
-		const results: (SearchResultContainer & { command: Command })[] = [];
-
-		for (const command of commands) {
-			const match = search(command.name);
-			if (match) results.push({ match, command });
-		}
-
-		sortSearchResults(results);
-
-		return results.map(({ command }) => command);
-	}
-
-	renderSuggestion(command: Command, el: HTMLElement) {
-		el.setText(command.name);
-	}
-
-	selectSuggestion(command: Command) {
-		this.inputEl.blur();
-		this.plugin.settings.commandToExecuteWhenTargetNotIdentified = command.id;
-		this.inputEl.value = command.name;
-		this.close();
-		this.plugin.saveSettings();
-		this.tab.redisplay();
 	}
 }

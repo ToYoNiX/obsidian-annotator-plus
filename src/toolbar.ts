@@ -231,15 +231,6 @@ export class PDFPlusToolbar extends PDFPlusComponent {
                                     // but I decided to use PDF++'s custom event to avoid potential conflicts with core features.
                                     this.plugin.trigger('adapt-to-theme-change', { adapt: !isThemed });
                                 });
-                        })
-                        .addItem((item) => {
-                            item.setSection('settings')
-                                .setIcon('lucide-settings')
-                                .setTitle('Customize defaults...')
-                                .onClick(() => {
-                                    this.plugin.openSettingTab()
-                                        .scrollToHeading('viewer-option');
-                                });
                         });
                     menu.onHide(() => {
                         shown = false;

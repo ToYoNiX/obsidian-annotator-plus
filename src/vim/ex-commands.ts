@@ -73,7 +73,6 @@ export const exCommands = (vim: VimBindings): ExCommand[] => {
                         return;
                     }
                 }
-                vim.plugin.openSettingTab().scrollToHeading('vim');
             },
         },
         { id: 'map', minNargs: 2, func: (from, ...to) => vim.map(['normal', 'visual', 'outline'], from, to.join(' ')), description: mapDesc('map', ['normal', 'visual', 'outline']) },

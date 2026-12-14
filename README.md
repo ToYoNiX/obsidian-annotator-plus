@@ -8,18 +8,33 @@ I annotate books and papers in Obsidian, and I tried the two plugins built for t
 
 [PDF++](https://github.com/RyotaUshio/obsidian-pdf-plus) is the most polished and Obsidian-native way to annotate a PDF. It uses Obsidian's own viewer, and an annotation is just a markdown link to your selection. But every annotation is a copy-and-paste: you select, copy the block, go to your note, and paste it.
 
-[Annotator](https://github.com/elias-sundqvist/obsidian-annotator) automates that part: a note declares which file it annotates, and the annotations end up there. I loved that idea, but it uses its own viewer, and a note can point at only one file through a fixed property.
+[Annotator](https://github.com/elias-sundqvist/obsidian-annotator) automates that part: a note declares which file it annotates, and the annotations end up there. I loved that idea, but it uses its own viewer, and a note can point at only one file.
 
-Annotator Plus is PDF++ with that one idea added. A note that links a PDF in a property of your choice receives the annotations you make in that PDF, and it can link as many files as it likes. Everything else is PDF++.
+Annotator Plus is PDF++ with that one idea added and everything else cut down to the essentials. A note that links a PDF in its `up` property gets the annotations you make in that PDF, and it can link as many files as it likes.
 
-## What this fork adds
+## How it works
 
-- **Annotate straight into linked notes.** Select text in a PDF and pick *Annotate*. The block is appended under a heading (default `## Annotations`) in every note that links the PDF in a property (default `up`, a single link or a list). You don't need to open the note.
-- **Touch-friendly context menu.** Long-press a selection with a finger to get a flat menu with larger items. It has no hover-only submenus and no stray settings entry, and lifting your finger doesn't auto-copy.
-- **Everything is a setting.** You can change the property names, which notes receive annotations, the heading, where in the section blocks go (including page order), the format, duplicate handling, excluded tags and the touch behavior.
-- **Small fixes:** settings rows render properly in Obsidian 1.13 and card-style themes, and PDF links open in the current tab by default.
+1. Open a PDF. The toolbar shows your colors; pick one.
+2. Select some text, then right-click it (or long-press it with a finger).
+3. Pick **Annotate**. The passage is added under `## Annotations` in every note that links the PDF in its `up` property (a single link or a list), and it shows up highlighted in the PDF in that color. You don't need to open the note.
 
-For everything else, see the [PDF++ documentation](https://ryotaushio.github.io/obsidian-pdf-plus/).
+The menu has only three items:
+
+- **Annotate** adds the selection in the color picked in the toolbar.
+- **Target notes** opens a submenu that lists the notes the annotation will go to. The names stay in the submenu, so the menu keeps the same width.
+- **Copy text** copies the plain text.
+
+If no note links the PDF, **Annotate** copies the block to the clipboard instead. A note never gets the same passage twice. A note that is open in the editor is edited through the editor, so your unsaved text and undo history are kept. Long-pressing with a finger opens the same menu with larger items.
+
+## Settings
+
+There are three:
+
+- **Annotation template:** the block that is added for each annotation. The default is a callout, `> [!PDF|{{color}}] {{linkWithDisplay}}` followed by `> {{text}}`.
+- **Heading:** the section the annotations go under. The default is `## Annotations`. It's created at the end of the note if it's missing.
+- **Default color:** the color selected in the toolbar when you open a PDF.
+
+Everything else from PDF++ runs with its default behavior: backlink highlights in the PDF, hover previews, the outline and thumbnails, and so on. Its menus, extra toolbar buttons, ribbon icons and settings pages are gone.
 
 ## Not a replacement
 
