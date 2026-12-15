@@ -50,15 +50,17 @@ export async function showContextMenu(plugin: PDFPlus, child: PDFViewerChild, ev
  * A long press on text selects a word, and the menu for the selection opens once it settles (see `patchPDFViewerChild`).
  */
 export function onMobileLongPress(plugin: PDFPlus, child: PDFViewerChild, evt: MouseEvent) {
-    // A highlight handles its own long press (the color menu)
+    // A highlight showed its color menu
     if (evt.defaultPrevented) return;
 
-    const win = evt.win;
-    // Let the system select the word under the finger first
-    win.setTimeout(() => {
-        if (win.getSelection()?.toString().trim()) return;
-        showContextMenu(plugin, child, evt);
-    }, 400);
+    // By now the system has selected the word under the finger, or the nearest text if there is none,
+    // since the text layer covers the whole page. So decide by what is under the finger.
+    const doc = evt.doc;
+    if (doc.elementsFromPoint(evt.clientX, evt.clientY).some((el) => el.closest('.textLayerNode'))) return;
+
+    evt.preventDefault();
+    doc.getSelection()?.removeAllRanges();
+    showContextMenu(plugin, child, evt);
 }
 
 export async function showContextMenuAtSelection(plugin: PDFPlus, child: PDFViewerChild, selection: Selection, touch = false) {
@@ -231,7 +233,9 @@ export class PDFPlusContextMenu extends PDFPlusMenu {
 
 export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDFViewerBacklinkVisualizer, cache: PDFBacklinkCache) => {
     if (evt.defaultPrevented) return;
-    if (activeWindow.getSelection()?.toString()) return;
+    // Right-clicking selected text opens the menu for the selection. Not on mobile:
+    // there a long press always selects the word under the finger first.
+    if (!Platform.isMobile && activeWindow.getSelection()?.toString()) return;
 
     const { lib, child } = visualizer;
 
@@ -270,6 +274,8 @@ export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDF
         }
     }
 
+    // Remove the word the long press selected on mobile, along with the system's Copy bar
+    if (Platform.isMobile) evt.doc.getSelection()?.removeAllRanges();
     menu.showAtMouseEvent(evt);
     evt.preventDefault();
 };
