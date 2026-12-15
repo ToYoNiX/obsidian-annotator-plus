@@ -45,6 +45,17 @@ export async function showContextMenu(plugin: PDFPlus, child: PDFViewerChild, ev
     if (child.pdfViewer.isEmbed) evt.preventDefault();
 }
 
+/** When the last long press on a spot without text happened, per viewer (see `isAfterBlankLongPress`). */
+const blankLongPressTimes = new WeakMap<PDFViewerChild, number>();
+
+/**
+ * Whether a long press on a spot without text happened just now. The selection the system made for it
+ * (the nearest text, since the text layer covers the whole page) must not get the selection menu.
+ */
+export function isAfterBlankLongPress(child: PDFViewerChild) {
+    return Date.now() - (blankLongPressTimes.get(child) ?? 0) < 2000;
+}
+
 /**
  * Mobile (Android, iOS): a long press on a spot without text shows the menu for it, i.e. "Annotate region".
  * A long press on text selects a word, and the menu for the selection opens once it settles (see `patchPDFViewerChild`).
@@ -53,11 +64,20 @@ export function onMobileLongPress(plugin: PDFPlus, child: PDFViewerChild, evt: M
     // A highlight handles its own long press (the color menu)
     if (evt.defaultPrevented) return;
 
-    const win = evt.win;
-    // Let the system select the word under the finger first
-    win.setTimeout(() => {
-        if (win.getSelection()?.toString().trim()) return;
+    const doc = evt.doc;
+    const overText = doc.elementsFromPoint(evt.clientX, evt.clientY)
+        .some((el) => el.closest('.textLayerNode'));
+    if (overText) return;
+
+    // Android still selects the nearest text: undo that, now and once it has happened
+    evt.preventDefault();
+    blankLongPressTimes.set(child, Date.now());
+    doc.getSelection()?.removeAllRanges();
+    evt.win.setTimeout(() => {
+        doc.getSelection()?.removeAllRanges();
         showContextMenu(plugin, child, evt);
+        // The next touch starts something new, e.g. a real text selection
+        doc.addEventListener('pointerdown', () => blankLongPressTimes.delete(child), { once: true, capture: true });
     }, 400);
 }
 

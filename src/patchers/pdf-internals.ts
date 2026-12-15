@@ -2,7 +2,7 @@ import { Component, Notice, TFile, setIcon, Keymap, Platform, requireApiVersion,
 import { around } from 'monkey-around';
 
 import PDFPlus from 'main';
-import { onContextMenu, onMobileLongPress, showContextMenu, showContextMenuAtSelection } from 'context-menu';
+import { isAfterBlankLongPress, onContextMenu, onMobileLongPress, showContextMenu, showContextMenuAtSelection } from 'context-menu';
 import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { PDFPlusToolbar } from 'toolbar';
@@ -163,6 +163,8 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                                     lastShown = '';
                                     return;
                                 }
+                                // Made by the system for a long press on a spot without text
+                                if (isAfterBlankLongPress(this)) return;
                                 // Don't show it again for the same selection
                                 const key = `${text}|${selection.anchorOffset}|${selection.focusOffset}`;
                                 if (key === lastShown) return;
