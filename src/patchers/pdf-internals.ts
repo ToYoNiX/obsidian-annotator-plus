@@ -2,7 +2,7 @@ import { Component, Notice, TFile, setIcon, Keymap, Platform, requireApiVersion,
 import { around } from 'monkey-around';
 
 import PDFPlus from 'main';
-import { onContextMenu, showContextMenu } from 'context-menu';
+import { onContextMenu, onMobileLongPress, showContextMenu, showContextMenuAtSelection } from 'context-menu';
 import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { PDFPlusToolbar } from 'toolbar';
@@ -147,6 +147,30 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                     });
 
                     const doc = viewerContainerEl.doc;
+
+                    if (Platform.isMobile) {
+                        // Android and iOS show their own Copy bar for a selection, and no contextmenu event.
+                        // So show the menu once the selection stops changing, i.e. the finger left the handles.
+                        let timer: number | null = null;
+                        let lastShown = '';
+                        this.component.registerDomEvent(doc, 'selectionchange', () => {
+                            if (timer !== null) doc.win.clearTimeout(timer);
+                            timer = doc.win.setTimeout(() => {
+                                timer = null;
+                                const selection = doc.getSelection();
+                                const text = selection?.toString() ?? '';
+                                if (!selection || !text.trim() || !selection.anchorNode || !viewerContainerEl.contains(selection.anchorNode)) {
+                                    lastShown = '';
+                                    return;
+                                }
+                                // Don't show it again for the same selection
+                                const key = `${text}|${selection.anchorOffset}|${selection.focusOffset}`;
+                                if (key === lastShown) return;
+                                lastShown = key;
+                                showContextMenuAtSelection(plugin, this, selection, true);
+                            }, 500);
+                        });
+                    }
                     const fixTextSelection = (evt: PointerEvent) => {
                         const selection = doc.getSelection();
                         if (!selection || selection.rangeCount === 0) return;
@@ -678,7 +702,10 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
         },
         onContextMenu(old) {
             return async function (evt: MouseEvent): Promise<void> {
-                if (Platform.isMobile) return;
+                if (Platform.isMobile) {
+                    onMobileLongPress(plugin, this, evt);
+                    return;
+                }
                 onContextMenu(plugin, this, evt);
             };
         },
