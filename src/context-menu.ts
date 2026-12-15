@@ -45,7 +45,23 @@ export async function showContextMenu(plugin: PDFPlus, child: PDFViewerChild, ev
     if (child.pdfViewer.isEmbed) evt.preventDefault();
 }
 
-export async function showContextMenuAtSelection(plugin: PDFPlus, child: PDFViewerChild, selection: Selection) {
+/**
+ * Mobile (Android, iOS): a long press on a spot without text shows the menu for it, i.e. "Annotate region".
+ * A long press on text selects a word, and the menu for the selection opens once it settles (see `patchPDFViewerChild`).
+ */
+export function onMobileLongPress(plugin: PDFPlus, child: PDFViewerChild, evt: MouseEvent) {
+    // A highlight handles its own long press (the color menu)
+    if (evt.defaultPrevented) return;
+
+    const win = evt.win;
+    // Let the system select the word under the finger first
+    win.setTimeout(() => {
+        if (win.getSelection()?.toString().trim()) return;
+        showContextMenu(plugin, child, evt);
+    }, 400);
+}
+
+export async function showContextMenuAtSelection(plugin: PDFPlus, child: PDFViewerChild, selection: Selection, touch = false) {
     if (!selection || !selection.focusNode || selection.isCollapsed) {
         return;
     }
@@ -60,7 +76,7 @@ export async function showContextMenuAtSelection(plugin: PDFPlus, child: PDFView
     range.setEnd(focusNode, focusOffset);
     const { x, y } = range.getBoundingClientRect();
 
-    const menu = new PDFPlusContextMenu(plugin, child);
+    const menu = new PDFPlusContextMenu(plugin, child, touch);
     await menu.addItems();
     if (!menu.items.length) return;
     child.clearEphemeralUI();

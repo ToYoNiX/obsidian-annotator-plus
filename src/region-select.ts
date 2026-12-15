@@ -46,6 +46,10 @@ export class RegionSelector extends Component {
 
         // Capture phase, so that text selection and the highlight handlers never see these events.
         this.registerDomEvent(containerEl, 'pointerdown', (evt) => this.onPointerDown(evt), { capture: true });
+        // On phones, keep a sideways drag from opening the sidebars (Obsidian's swipe gestures)
+        for (const type of ['touchstart', 'touchmove'] as const) {
+            this.registerDomEvent(containerEl, type, (evt) => evt.stopPropagation(), { capture: true });
+        }
         this.registerDomEvent(containerEl, 'contextmenu', (evt) => {
             evt.preventDefault();
             evt.stopPropagation();
