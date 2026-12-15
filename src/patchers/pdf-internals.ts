@@ -2,7 +2,7 @@ import { Component, Notice, TFile, setIcon, Keymap, Platform, requireApiVersion,
 import { around } from 'monkey-around';
 
 import PDFPlus from 'main';
-import { isAfterBlankLongPress, onContextMenu, onMobileLongPress, showContextMenu, showContextMenuAtSelection } from 'context-menu';
+import { onContextMenu, onMobileLongPress, showContextMenu, showContextMenuAtSelection } from 'context-menu';
 import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { PDFPlusToolbar } from 'toolbar';
@@ -152,23 +152,13 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                         // Android and iOS show their own Copy bar for a selection, and no contextmenu event.
                         // So show the menu once the selection stops changing, i.e. the finger left the handles.
                         let timer: number | null = null;
-                        let lastShown = '';
                         this.component.registerDomEvent(doc, 'selectionchange', () => {
                             if (timer !== null) doc.win.clearTimeout(timer);
                             timer = doc.win.setTimeout(() => {
                                 timer = null;
                                 const selection = doc.getSelection();
                                 const text = selection?.toString() ?? '';
-                                if (!selection || !text.trim() || !selection.anchorNode || !viewerContainerEl.contains(selection.anchorNode)) {
-                                    lastShown = '';
-                                    return;
-                                }
-                                // Made by the system for a long press on a spot without text
-                                if (isAfterBlankLongPress(this)) return;
-                                // Don't show it again for the same selection
-                                const key = `${text}|${selection.anchorOffset}|${selection.focusOffset}`;
-                                if (key === lastShown) return;
-                                lastShown = key;
+                                if (!selection || !text.trim() || !selection.anchorNode || !viewerContainerEl.contains(selection.anchorNode)) return;
                                 showContextMenuAtSelection(plugin, this, selection, true);
                             }, 500);
                         });
