@@ -46,10 +46,11 @@ export async function showContextMenu(plugin: PDFPlus, child: PDFViewerChild, ev
 }
 
 /**
- * A long press with a finger (a phone, or a touch screen on desktop).
- * On the selected text, it opens the menu for the selection, like a long press on a highlight opens its color menu.
- * On other text, it only selects the text, so the selection can be adjusted with the handles.
- * Elsewhere, it opens "Annotate region", unless text is selected.
+ * A contextmenu event from a finger (a phone, or a touch screen on desktop):
+ * - A long press on the selected text opens the menu for the selection.
+ * - A long press on other text only selects it, so the selection can be adjusted with the handles.
+ * - A long press elsewhere opens "Annotate region", unless text is selected.
+ * - Anything else is ignored, e.g. Android's request for a menu when a selection handle is let go.
  */
 export function onTouchLongPress(plugin: PDFPlus, child: PDFViewerChild, evt: MouseEvent) {
     // A highlight showed its color menu
@@ -58,29 +59,36 @@ export function onTouchLongPress(plugin: PDFPlus, child: PDFViewerChild, evt: Mo
     // Android opens its own Copy/Share bar for the selection only if this event isn't canceled
     evt.preventDefault();
 
-    const pressed = getPressedSelection(plugin, evt);
-    if (!pressed) {
-        if (evt.doc.elementsFromPoint(evt.clientX, evt.clientY).some((el) => el.closest('.textLayerNode'))) return;
-        // No "Annotate region" while text is selected. Keep that selection, not the word the long press grabbed.
-        if (plugin.selectionBeforePress) return setSelection(evt.doc, plugin.selectionBeforePress);
-    }
+    const press = getLongPress(plugin, evt);
+    if (!press || press.on === 'text') return;
 
-    setSelection(evt.doc, pressed);
-    showContextMenu(plugin, child, evt);
+    // The long press replaced the selection with the word under the finger, or the nearest text
+    // (the text layer covers the whole page), so put back the selection from before it
+    setSelection(evt.doc, press.selection);
+    if (press.on === 'selection' || !press.selection) showContextMenu(plugin, child, evt);
 }
 
 /**
- * The selection from before a long press, if the press landed on it. Needed because the long press
- * itself selects the word under the finger, or the nearest text (the text layer covers the whole page).
+ * The long press a contextmenu event comes from, or null if it doesn't come from one.
+ * A long press fires the event while the finger is still down; Android also fires it after
+ * a selection handle is let go, when no finger is on the page.
  */
-function getPressedSelection(plugin: PDFPlus, evt: MouseEvent) {
-    const range = plugin.selectionBeforePress;
+function getLongPress(plugin: PDFPlus, evt: MouseEvent) {
+    const press = plugin.press;
+    // A long press takes 0.4 to 1.5 seconds, depending on the system settings
+    if (!press || Date.now() - press.time > 2000) return null;
+
+    const { clientX: x, clientY: y } = evt;
     // A fingertip isn't precise
     const margin = 6;
-    const hit = range && Array.from(range.getClientRects()).some((rect) =>
-        evt.clientX >= rect.left - margin && evt.clientX <= rect.right + margin
-        && evt.clientY >= rect.top - margin && evt.clientY <= rect.bottom + margin);
-    return hit ? range : null;
+    const onSelection = press.selection && Array.from(press.selection.getClientRects()).some((rect) =>
+        x >= rect.left - margin && x <= rect.right + margin && y >= rect.top - margin && y <= rect.bottom + margin);
+    const onText = evt.doc.elementsFromPoint(x, y).some((el) => el.closest('.textLayerNode'));
+
+    return {
+        selection: press.selection,
+        on: onSelection ? 'selection' : onText ? 'text' : 'blank',
+    } as const;
 }
 
 function setSelection(doc: Document, range: Range | null) {
@@ -262,9 +270,11 @@ export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDF
 
     const { lib, child } = visualizer;
 
-    // Right-clicking or long-pressing selected text opens the menu for the selection
+    // Right-clicking or long-pressing selected text opens the menu for the selection.
+    // A touch contextmenu that isn't a long press is left to onTouchLongPress, which ignores it.
     const touch = lib.plugin.isTouchInteraction(evt);
-    if (touch ? getPressedSelection(lib.plugin, evt) : activeWindow.getSelection()?.toString()) return;
+    const press = touch ? getLongPress(lib.plugin, evt) : null;
+    if (touch ? !press || press.on === 'selection' : activeWindow.getSelection()?.toString()) return;
 
     if (cache.page) {
         const pageView = child.getPage(cache.page);
@@ -302,7 +312,7 @@ export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDF
     }
 
     // Undo the word the long press selected
-    if (touch) setSelection(evt.doc, lib.plugin.selectionBeforePress);
+    if (press) setSelection(evt.doc, press.selection);
     menu.showAtMouseEvent(evt);
     evt.preventDefault();
 };
