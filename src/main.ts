@@ -51,8 +51,11 @@ export default class PDFPlus extends Plugin {
 	/** The pointer type ('mouse', 'touch' or 'pen') of the last pointerdown event in a PDF viewer, and when it happened. */
 	lastPointerType: string | null = null;
 	lastPointerDownTime = 0;
-	/** The text selection in a PDF viewer when the last pointerdown happened, i.e. before a long press changed it. */
-	selectionBeforePress: Range | null = null;
+	/**
+	 * The finger (or mouse button) that is down on a PDF viewer, if any: when it went down,
+	 * and the text selection at that moment, i.e. before a long press changed it.
+	 */
+	press: { time: number, selection: Range | null } | null = null;
 	/** Tracks the PDFViewerChild instance that an annotation popup was rendered on for the last time. */
 	lastAnnotationPopupChild: PDFViewerChild | null = null;
 	/** Maps a `div.pdf-container` element to the corresponding `PDFViewerChild` object. */

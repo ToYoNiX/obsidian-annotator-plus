@@ -138,9 +138,10 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                         plugin.lastPointerType = evt.pointerType;
                         plugin.lastPointerDownTime = Date.now();
                         const selection = evt.doc.getSelection();
-                        plugin.selectionBeforePress = selection && selection.rangeCount && !selection.isCollapsed
-                            ? selection.getRangeAt(0).cloneRange()
-                            : null;
+                        plugin.press = {
+                            time: Date.now(),
+                            selection: selection && selection.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0).cloneRange() : null,
+                        };
 
                         updateIsModEvent(evt);
                         // Before Obsidian v1.8.0, I was listening to mouseup event.
@@ -148,6 +149,15 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
                         // Somehow mouseup event is not fired from within the PDF viewer anymore.
                         // I fixed it by listening to pointerup event instead of mouseup event.
                         this.component?.registerDomEvent(viewerContainerEl, 'pointerup', onPointerUp);
+                    });
+
+                    for (const type of ['pointerup', 'pointercancel'] as const) {
+                        this.component.registerDomEvent(viewerContainerEl, type, () => plugin.press = null);
+                    }
+                    // On Android, a long press on selected text starts dragging it, which cancels the pointer
+                    // before the contextmenu event. Keep it a long press (see onTouchLongPress).
+                    this.component.registerDomEvent(viewerContainerEl, 'dragstart', (evt) => {
+                        if (plugin.press && plugin.isTouchInteraction()) evt.preventDefault();
                     });
 
                     const doc = viewerContainerEl.doc;
