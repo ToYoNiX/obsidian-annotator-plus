@@ -46,21 +46,31 @@ export async function showContextMenu(plugin: PDFPlus, child: PDFViewerChild, ev
 }
 
 /**
- * Mobile (Android, iOS): a long press on a spot without text shows the menu for it, i.e. "Annotate region".
- * A long press on text selects a word, and the menu for the selection opens once it settles (see `patchPDFViewerChild`).
+ * A long press with a finger (a phone, or a touch screen on desktop).
+ * On text, it only selects the text, so the selection can be adjusted with the handles.
+ * Elsewhere, it opens the menu: for the selection if there is one, otherwise "Annotate region".
  */
-export function onMobileLongPress(plugin: PDFPlus, child: PDFViewerChild, evt: MouseEvent) {
+export function onTouchLongPress(plugin: PDFPlus, child: PDFViewerChild, evt: MouseEvent) {
     // A highlight showed its color menu
     if (evt.defaultPrevented) return;
 
-    // By now the system has selected the word under the finger, or the nearest text if there is none,
-    // since the text layer covers the whole page. So decide by what is under the finger.
-    const doc = evt.doc;
-    if (doc.elementsFromPoint(evt.clientX, evt.clientY).some((el) => el.closest('.textLayerNode'))) return;
-
+    // Android opens its own Copy/Share bar for the selection only if this event isn't canceled
     evt.preventDefault();
-    doc.getSelection()?.removeAllRanges();
+
+    if (evt.doc.elementsFromPoint(evt.clientX, evt.clientY).some((el) => el.closest('.textLayerNode'))) return;
+
+    restoreSelectionBeforePress(plugin, evt.doc);
     showContextMenu(plugin, child, evt);
+}
+
+/**
+ * A long press selects the word under the finger, or the nearest text if there is none
+ * (the text layer covers the whole page). Undo that by putting back the selection from before it.
+ */
+function restoreSelectionBeforePress(plugin: PDFPlus, doc: Document) {
+    const selection = doc.getSelection();
+    selection?.removeAllRanges();
+    if (plugin.selectionBeforePress) selection?.addRange(plugin.selectionBeforePress);
 }
 
 export async function showContextMenuAtSelection(plugin: PDFPlus, child: PDFViewerChild, selection: Selection, touch = false) {
@@ -233,11 +243,13 @@ export class PDFPlusContextMenu extends PDFPlusMenu {
 
 export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDFViewerBacklinkVisualizer, cache: PDFBacklinkCache) => {
     if (evt.defaultPrevented) return;
-    // Right-clicking selected text opens the menu for the selection. Not on mobile:
-    // there a long press always selects the word under the finger first.
-    if (!Platform.isMobile && activeWindow.getSelection()?.toString()) return;
 
     const { lib, child } = visualizer;
+
+    // Right-clicking selected text opens the menu for the selection.
+    // Not a long press: it always selects the word under the finger first.
+    const touch = lib.plugin.isTouchInteraction(evt);
+    if (!touch && activeWindow.getSelection()?.toString()) return;
 
     if (cache.page) {
         const pageView = child.getPage(cache.page);
@@ -274,8 +286,7 @@ export const onBacklinkVisualizerContextMenu = (evt: MouseEvent, visualizer: PDF
         }
     }
 
-    // Remove the word the long press selected on mobile, along with the system's Copy bar
-    if (Platform.isMobile) evt.doc.getSelection()?.removeAllRanges();
+    if (touch) restoreSelectionBeforePress(lib.plugin, evt.doc);
     menu.showAtMouseEvent(evt);
     evt.preventDefault();
 };

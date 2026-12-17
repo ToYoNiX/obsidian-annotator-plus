@@ -2,7 +2,7 @@ import { Component, Notice, TFile, setIcon, Keymap, Platform, requireApiVersion,
 import { around } from 'monkey-around';
 
 import PDFPlus from 'main';
-import { onContextMenu, onMobileLongPress, showContextMenu, showContextMenuAtSelection } from 'context-menu';
+import { onContextMenu, onTouchLongPress, showContextMenu, showContextMenuAtSelection } from 'context-menu';
 import { PDFInternalLinkPostProcessor, PDFOutlineItemPostProcessor, PDFThumbnailItemPostProcessor } from 'post-process';
 import { PDFViewerBacklinkVisualizer } from 'backlink-visualizer';
 import { PDFPlusToolbar } from 'toolbar';
@@ -137,6 +137,10 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
 
                         plugin.lastPointerType = evt.pointerType;
                         plugin.lastPointerDownTime = Date.now();
+                        const selection = evt.doc.getSelection();
+                        plugin.selectionBeforePress = selection && selection.rangeCount && !selection.isCollapsed
+                            ? selection.getRangeAt(0).cloneRange()
+                            : null;
 
                         updateIsModEvent(evt);
                         // Before Obsidian v1.8.0, I was listening to mouseup event.
@@ -148,9 +152,9 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
 
                     const doc = viewerContainerEl.doc;
 
-                    if (Platform.isMobile) {
-                        // Android and iOS show their own Copy bar for a selection, and no contextmenu event.
-                        // So show the menu once the selection stops changing, i.e. the finger left the handles.
+                    if (Platform.isIosApp) {
+                        // iOS fires no contextmenu event for a long press, so a long press on the selection
+                        // can't open the menu there. Show it once the selection stops changing instead.
                         let timer: number | null = null;
                         this.component.registerDomEvent(doc, 'selectionchange', () => {
                             if (timer !== null) doc.win.clearTimeout(timer);
@@ -694,8 +698,8 @@ const patchPDFViewerChild = (plugin: PDFPlus, child: PDFViewerChild) => {
         },
         onContextMenu(old) {
             return async function (evt: MouseEvent): Promise<void> {
-                if (Platform.isMobile) {
-                    onMobileLongPress(plugin, this, evt);
+                if (plugin.isTouchInteraction(evt)) {
+                    onTouchLongPress(plugin, this, evt);
                     return;
                 }
                 onContextMenu(plugin, this, evt);
