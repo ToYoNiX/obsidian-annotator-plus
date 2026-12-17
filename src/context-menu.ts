@@ -49,7 +49,7 @@ export async function showContextMenu(plugin: PDFPlus, child: PDFViewerChild, ev
  * A long press with a finger (a phone, or a touch screen on desktop).
  * On the selected text, it opens the menu for the selection, like a long press on a highlight opens its color menu.
  * On other text, it only selects the text, so the selection can be adjusted with the handles.
- * Elsewhere, it opens "Annotate region".
+ * Elsewhere, it opens "Annotate region", unless text is selected.
  */
 export function onTouchLongPress(plugin: PDFPlus, child: PDFViewerChild, evt: MouseEvent) {
     // A highlight showed its color menu
@@ -59,7 +59,11 @@ export function onTouchLongPress(plugin: PDFPlus, child: PDFViewerChild, evt: Mo
     evt.preventDefault();
 
     const pressed = getPressedSelection(plugin, evt);
-    if (!pressed && evt.doc.elementsFromPoint(evt.clientX, evt.clientY).some((el) => el.closest('.textLayerNode'))) return;
+    if (!pressed) {
+        if (evt.doc.elementsFromPoint(evt.clientX, evt.clientY).some((el) => el.closest('.textLayerNode'))) return;
+        // No "Annotate region" while text is selected. Keep that selection, not the word the long press grabbed.
+        if (plugin.selectionBeforePress) return setSelection(evt.doc, plugin.selectionBeforePress);
+    }
 
     setSelection(evt.doc, pressed);
     showContextMenu(plugin, child, evt);
