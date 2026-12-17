@@ -24,7 +24,7 @@ The menu has only three items:
 - **Target notes** opens a submenu that lists the notes the annotation will go to. The names stay in the submenu, so the menu keeps the same width.
 - **Copy text** copies the plain text.
 
-If no note links the PDF, **Annotate** copies the block to the clipboard instead. A note never gets the same passage twice. A note that is open in the editor is edited through the editor, so your unsaved text and undo history are kept. Long-pressing with a finger opens the same menu with larger items. On Android and iOS, the menu opens by itself once you let go of the selection handles, next to the system's Copy bar.
+If no note links the PDF, **Annotate** copies the block to the clipboard instead. A note never gets the same passage twice. A note that is open in the editor is edited through the editor, so your unsaved text and undo history are kept. With a finger (on Android or a touch screen laptop), a long press on text only selects it, so you can adjust it with the handles. A long press where there is no text, such as the margin, opens the same menu with larger items: for the selection if there is one, otherwise **Annotate region**. On Android this replaces the system's Copy/Share bar. On iOS, which has no long-press event for pages, the menu opens by itself once you let go of the selection handles.
 
 ### Scanned pages and figures
 

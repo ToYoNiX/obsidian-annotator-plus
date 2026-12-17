@@ -1,4 +1,4 @@
-import { Constructor, EventRef, Events, Keymap, Menu, Notice, Plugin, SettingTab, apiVersion, loadPdfJs, requireApiVersion } from 'obsidian';
+import { Constructor, EventRef, Events, Keymap, Menu, Notice, Platform, Plugin, SettingTab, apiVersion, loadPdfJs, requireApiVersion } from 'obsidian';
 
 import { patchPDFView, patchPDFInternals, patchBacklink, patchWorkspace, patchPagePreview, patchPDFInternalFromPDFEmbed, patchMenu } from 'patchers';
 import { PDFPlusLib } from 'lib';
@@ -51,6 +51,8 @@ export default class PDFPlus extends Plugin {
 	/** The pointer type ('mouse', 'touch' or 'pen') of the last pointerdown event in a PDF viewer, and when it happened. */
 	lastPointerType: string | null = null;
 	lastPointerDownTime = 0;
+	/** The text selection in a PDF viewer when the last pointerdown happened, i.e. before a long press changed it. */
+	selectionBeforePress: Range | null = null;
 	/** Tracks the PDFViewerChild instance that an annotation popup was rendered on for the last time. */
 	lastAnnotationPopupChild: PDFViewerChild | null = null;
 	/** Maps a `div.pdf-container` element to the corresponding `PDFViewerChild` object. */
@@ -240,11 +242,12 @@ export default class PDFPlus extends Plugin {
 	}
 
 	/**
-	 * Whether the current interaction in a PDF viewer comes from a touch screen.
+	 * Whether the current interaction in a PDF viewer comes from a touch screen (always on a phone or tablet).
 	 * The pointerdown that started the gesture is trusted over `evt.pointerType`, because
 	 * Chromium reports the contextmenu event fired by a touch long press as a mouse event.
 	 */
 	isTouchInteraction(evt?: MouseEvent) {
+		if (Platform.isMobile) return true;
 		if (this.lastPointerType && Date.now() - this.lastPointerDownTime < 10000) {
 			return this.lastPointerType === 'touch';
 		}
